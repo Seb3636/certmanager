@@ -1,0 +1,20 @@
+# © Sebastian Hansen 2026
+# Ablage: ~/cert-manager/docker-compose.yml
+services:
+  certmanager:
+    build: .
+    image: certmanager:latest
+    container_name: certmanager
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Europe/Berlin
+    ports:
+      - "8090:8080"          # Host-Port 8090 (8080 belegt durch hansen-monitor); hinter Reverse-Proxy: nur 127.0.0.1:8090:8080
+    volumes:
+      - certmanager-data:/data
+    # Für den Pull-Agent muss die URL von den Windows-Servern per HTTPS erreichbar sein
+    # (z. B. über Nginx Proxy Manager / Sophos WAF).
+
+volumes:
+  certmanager-data:

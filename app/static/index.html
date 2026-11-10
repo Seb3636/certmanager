@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- © Sebastian Hansen 2026 -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CertManager</title>
+<link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%230f766e' d='M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm-1.4 15.2-3.8-3.8 1.4-1.4 2.4 2.4 5.6-5.6 1.4 1.4-7 7Z'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" id="touchicon" href="">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="login-brand">
+      <span class="brand-mark lg" data-brand-logo></span>
+      <b data-brand-title>CertManager</b>
+      <small data-brand-name></small>
+    </div>
+    <label>Benutzer<input name="username" autocomplete="username" required></label>
+    <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary block" type="submit">Anmelden</button>
+    <p id="loginErr" class="err"></p>
+    <p class="login-support" data-brand-support></p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <!-- Desktop: Seitenleiste, gegliedert nach Betrieb / Konfiguration -->
+  <aside class="side">
+    <div class="brand side-brand">
+      <span class="brand-icon" data-brand-icon></span>
+      <span class="brand-mark" data-brand-logo></span>
+      <span class="brand-text"><b data-brand-title>CertManager</b><small data-brand-name></small></span>
+    </div>
+    <nav class="side-nav">
+      <div class="nav-label">Betrieb</div>
+      <button data-nav="overview" title="Übersicht"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg><span>Übersicht</span></button>
+      <button data-nav="certs" title="Zertifikate"><svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm-1.4 15.2-3.8-3.8 1.4-1.4 2.4 2.4 5.6-5.6 1.4 1.4-7 7Z"/></svg><span>Zertifikate</span></button>
+      <button data-nav="jobs" title="Jobs"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h10v2H4v-2Z"/></svg><span>Jobs</span></button>
+      <div class="nav-label">Konfiguration</div>
+      <button data-nav="systems" title="Zielsysteme"><svg viewBox="0 0 24 24"><path d="M4 4h16v6H4V4Zm0 10h16v6H4v-6Zm3-8v2h2V6H7Zm0 10v2h2v-2H7Z"/></svg><span>Zielsysteme</span></button>
+      <button data-nav="dns" title="DNS-Konten"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4ZM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h3c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16Zm3-8h-3a8 8 0 0 1 4.3-3.6C8.9 5.5 8.4 6.7 8.1 8ZM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6Zm1.8-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4Z"/></svg><span>DNS-Konten</span></button>
+      <button data-nav="settings" title="Einstellungen"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg><span>Einstellungen</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="side-support" data-brand-support></div>
+      <button class="side-logout" data-logout title="Abmelden"><svg viewBox="0 0 24 24"><path d="M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5ZM4 5h8V3H4a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h8v-2H4V5Z"/></svg><span>Abmelden</span></button>
+    </div>
+  </aside>
+
+  <!-- Handy/Tablet: Kopfzeile mit Marke, unten Haupt-Tabs + „Mehr" -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-brand-logo></span>
+      <span class="brand-text"><b data-brand-title>CertManager</b><small data-brand-name></small></span>
+    </div>
+  </header>
+  <nav class="tabbar">
+      <button data-nav="overview" title="Übersicht"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg><span>Übersicht</span></button>
+      <button data-nav="certs" title="Zertifikate"><svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm-1.4 15.2-3.8-3.8 1.4-1.4 2.4 2.4 5.6-5.6 1.4 1.4-7 7Z"/></svg><span>Zertifikate</span></button>
+      <button data-nav="systems" title="Systeme"><svg viewBox="0 0 24 24"><path d="M4 4h16v6H4V4Zm0 10h16v6H4v-6Zm3-8v2h2V6H7Zm0 10v2h2v-2H7Z"/></svg><span>Systeme</span></button>
+      <button data-nav="jobs" title="Jobs"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h10v2H4v-2Z"/></svg><span>Jobs</span></button>
+      <button data-more><svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg><span>Mehr</span></button>
+  </nav>
+
+  <main id="view" class="view"></main>
+</div>
+
+<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <button class="icon-btn" id="sheetClose" aria-label="Schließen">
+        <svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4Z"/></svg>
+      </button>
+      <h2 id="sheetTitle"></h2>
+    </div>
+    <div id="sheetBody" class="sheet-body"></div>
+    <div id="sheetFoot" class="sheet-foot"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

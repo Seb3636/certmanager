@@ -1,0 +1,18 @@
+# © Sebastian Hansen 2026
+# Geheimnisse – niemals einchecken (Admin-Passwort, CM_SECRET_KEY)
+.env
+*.key
+*.pem
+*.pfx
+*.jks
+
+# Python
+__pycache__/
+*.pyc
+
+# lokale Daten / Editor
+data/
+*.db
+*.log
+.vscode/
+.idea/

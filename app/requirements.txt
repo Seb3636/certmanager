@@ -1,0 +1,10 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+paramiko>=3.4
+cryptography>=43
+requests>=2.32
+itsdangerous>=2.2
+beautifulsoup4>=4.12
+pyotp>=2.9
+playwright==1.63.0  # fest: neuere Versionen brauchen libatomic1 (fehlt im Slim-Image)
+smbprotocol>=1.17
