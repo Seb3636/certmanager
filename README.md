@@ -31,7 +31,7 @@ Docker-Container, der Let's-Encrypt-Zertifikate per **DNS-01-Challenge** ausstel
     ├── hooks/                strato_hook.py, hosteurope_hook.py (lego exec)
     ├── deployers/            sophos.py, windows.py, linux.py, smb.py, ssh_common.py
     ├── ps/                   windows_core.ps1, deploy_push.ps1, agent.ps1
-    ├── static/               index.html, app.js, app.css
+    ├── static/               index.html, app.js, app.css, help.js (Inhalte der In-App-Hilfe)
     └── requirements.txt
 ```
 
@@ -44,6 +44,8 @@ docker compose up -d --build
 ```
 
 UI: `http://<host>:8090` (Host-Port 8090, da 8080 auf diesem Host belegt ist; im Container weiterhin 8080). Für den Produktivbetrieb hinter einen Reverse-Proxy mit TLS stellen (Nginx Proxy Manager / Sophos WAF), dann `CM_COOKIE_SECURE=true` und Port nur an `127.0.0.1` binden.
+
+**Hilfe in der App:** Menüpunkt *Hilfe* (Handy: *Mehr › Hilfe*) mit allen Funktionen, Schritt-für-Schritt-Anleitungen je Zielsystem und DNS-Anbieter, Statusbedeutungen und Fehlersuche. Volltextsuche, Deep-Links (`#help/sophos/uebersicht`) und kontextbezogene **?**-Verweise in Seiten und Dialogen. Inhalte liegen in `app/static/help.js` und sind bei neuen Funktionen mitzupflegen.
 
 **Genau ein Worker:** Warteschlange und Zeitplaner laufen im Prozess – den Container nicht skalieren.
 

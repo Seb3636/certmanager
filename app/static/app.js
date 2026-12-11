@@ -82,7 +82,7 @@ function usageBlock(u, live) {
     </tr>`;
   return `<div class="usage">
     <div class="usage-head">${live ? 'Live von der Firewall' : 'Stand letzter Deploy'}${u.checked ? ' · ' + ago(u.checked) : ''}
-      ${u.current ? ` · aktiv: <span class="mono">${esc(u.current)}</span>` : ''}</div>
+      ${u.current ? ` · aktiv: <span class="mono">${esc(u.current)}</span>` : ''} · ${helpLink('sophos#uebersicht', 'Erklärung')}</div>
     ${u.uncovered?.length ? `<div class="warnbox">Vom Zertifikat nicht abgedeckt: ${u.uncovered.map(esc).join(', ')} – Wildcards gelten nur für eine Ebene (z. B. deckt *.example.de weder example.de noch a.b.example.de ab).</div>` : ''}
     ${u.pending_remove?.length ? `<div class="warnbox">Alte Zertifikate noch vorhanden: ${u.pending_remove.map(esc).join(', ')}</div>` : ''}
     ${rows.length ? `<table class="utable"><thead><tr><th>Status</th><th>Verwendet in</th><th>Hostnamen</th><th>Zertifikat</th></tr></thead>
@@ -254,6 +254,8 @@ function openMoreMenu() {
   el.innerHTML = `<div class="sec" style="margin-top:0">Konfiguration</div><div class="lg">
       ${item('dns', 'DNS-Konten', 'Zugänge für die DNS-Challenge')}
       ${item('settings', 'Einstellungen', 'ACME, Zeitplan, E-Mail, Branding')}</div>
+    <div class="sec">Hilfe</div><div class="lg">
+      ${item('help', 'Hilfe & Anleitungen', 'Alle Funktionen, Einrichtung, Fehlersuche')}</div>
     <div class="sec">Konto</div><div class="lg">
       <div class="li tap cols-simple" data-m="logout"><span class="li-ico" style="color:var(--err)">${icon('logout')}</span>
         <div class="li-main"><div class="li-title" style="color:var(--err)">Abmelden</div></div><span></span><span></span></div></div>
@@ -269,8 +271,9 @@ function go(view) {
   if (S.view === 'settings' && S.brand) applyBranding(S.brand);
   S.view = view;
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  $('[data-more]').classList.toggle('active', ['dns', 'settings'].includes(view));
-  try { history.replaceState(null, '', '#' + view); } catch (_) { /* ignorieren */ }
+  $('[data-more]').classList.toggle('active', ['dns', 'settings', 'help'].includes(view));
+  const hash = view === 'help' && S.helpRef ? 'help/' + S.helpRef.replace('#', '/') : view;
+  try { history.replaceState(null, '', '#' + hash); } catch (_) { /* ignorieren */ }
   render();
 }
 async function loadAll() {
@@ -286,6 +289,7 @@ async function render() {
     else if (S.view === 'systems') { await loadAll(); v.innerHTML = viewSystems(); }
     else if (S.view === 'jobs') { S.jobs = await api('GET', '/api/jobs?limit=100'); v.innerHTML = viewJobs(); }
     else if (S.view === 'settings') { S.settings = await api('GET', '/api/settings'); v.innerHTML = ''; v.appendChild(viewSettings()); }
+    else if (S.view === 'help') { v.innerHTML = viewHelp(); bindHelp(v); }
     if (S.view !== 'jobs' && S.view !== 'settings') updateAttention();
     bindView();
     bindCopy(v);
@@ -316,11 +320,14 @@ const ICONS = {
   dns: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 17.9A8 8 0 0 1 4.1 13H8a15 15 0 0 0 3 6.9Zm0-8.9H4.1A8 8 0 0 1 11 4.1 15 15 0 0 0 8 11h3Zm2 8.9V13h3.9a15 15 0 0 1-3.9 6.9ZM13 11V4.1A15 15 0 0 1 16.9 11H13Zm2.8 8.2A17 17 0 0 0 18.9 13h1a8 8 0 0 1-4.1 6.2ZM18.9 11a17 17 0 0 0-3.1-6.2A8 8 0 0 1 19.9 11h-1Z',
   settings: 'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z',
   logout: 'M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5ZM4 5h8V3H4a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h8v-2H4V5Z',
+  help: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 17h-2v-2h2v2Zm2.1-7.8-.9.9c-.7.7-1.2 1.4-1.2 2.9h-2v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3a2 2 0 1 0-3.4-1.4H8a4 4 0 1 1 8 0c0 .9-.4 1.7-.9 2.2Z',
 };
 const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`;
+const VIEW_HELP = { overview: 'uebersicht', certs: 'zertifikate', dns: 'dns', systems: 'systeme', jobs: 'jobs', settings: 'einstellungen' };
 function pageHead(title, actions = '', sub = '') {
+  const h = VIEW_HELP[S.view] ? `<button class="btn small ghost icon-only" data-help="${VIEW_HELP[S.view]}" title="Hilfe zu dieser Seite">${icon('help')}</button>` : '';
   return `<div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<div class="page-sub">${sub}</div>` : ''}</div>
-    <div class="row">${actions}</div></div>`;
+    <div class="row">${h}${actions}</div></div>`;
 }
 const addBtn = (act, label) => `<button class="btn small primary" data-act="${act}">${icon('plus')}<span>${esc(label)}</span></button>`;
 const emptyRow = text => `<div class="li empty-row">${text}</div>`;
@@ -398,6 +405,95 @@ function viewSystems() {
 }
 function viewJobs() {
   return `${pageHead('Jobs', '', 'letzte 100')}<div class="lg">${S.jobs.map(jobRow).join('') || emptyRow('Noch keine Jobs')}</div>`;
+}
+
+// ------------------------------------------------------------------ Hilfe (Inhalte in help.js)
+const SYS_HELP = { sophos: 'sophos', windows_ssh: 'windows', windows_pull: 'windows-pull', linux_sftp: 'linux', windows_smb: 'smb' };
+const DNS_HELP = { cloudflare: 'dns-cloudflare', manual: 'dns-manuell', strato: 'dns-weitere#strato', hosteurope: 'dns-weitere#hosteurope',
+  lego: 'dns-weitere#lego' };
+const helpLink = (ref, label = 'Hilfe') => `<a class="help-link" href="#help/${esc(ref.replace('#', '/'))}" data-help="${esc(ref)}">${icon('help')}${esc(label)}</a>`;
+const HELP_TEXT = new Map();  // Volltext je Thema für die Suche (einmalig aufgebaut)
+function helpText(t) {
+  if (!HELP_TEXT.has(t.id)) {
+    const d = document.createElement('div');
+    d.innerHTML = t.body.replace(/</g, ' <');  // Leerzeichen zwischen Zellen/Absätzen für Suche und Ausschnitt
+    HELP_TEXT.set(t.id, (t.title + ' ' + d.textContent).replace(/\s+/g, ' '));
+  }
+  return HELP_TEXT.get(t.id);
+}
+function openHelp(ref) {
+  S.helpRef = ref;
+  S.helpQuery = '';
+  if (!$('#sheet').classList.contains('hidden')) closeSheet();
+  go('help');
+}
+// Klick auf einen Hilfe-Verweis irgendwo in der App (Seiten, Dialoge, Hilfetexte)
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-help]');
+  if (!a) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openHelp(a.dataset.help);
+});
+function helpSearch(q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = HELP.map(t => ({ t, text: helpText(t) })).filter(({ text }) => words.every(w => text.toLowerCase().includes(w)));
+  const mark = s => words.reduce((acc, w) => acc.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '\u0001$1\u0002'), s);
+  const out = s => esc(mark(s)).replace(/\u0001/g, '<mark>').replace(/\u0002/g, '</mark>');
+  if (!hits.length) return `<p class="muted">Keine Treffer für „${esc(q)}“.</p>`;
+  return `<p class="muted">${hits.length} Treffer für „${esc(q)}“</p>` + hits.map(({ t, text }) => {
+    const i = Math.max(0, text.toLowerCase().indexOf(words[0]) - 70);
+    const snip = (i ? '…' : '') + text.slice(i, i + 220) + (i + 220 < text.length ? '…' : '');
+    return `<a class="help-hit" data-help="${t.id}"><b>${out(t.title)}</b><span class="muted"> · ${esc(t.group)}</span><br>
+      <span class="small">${out(snip)}</span></a>`;
+  }).join('');
+}
+function viewHelp() {
+  const [id, sec] = (S.helpRef || 'start').split('#');
+  const topic = HELP.find(t => t.id === id) || HELP[0];
+  const idx = HELP.indexOf(topic);
+  const prev = HELP[idx - 1], next = HELP[idx + 1];
+  const secs = [...topic.body.matchAll(/<h3 id="([^"]+)">(.*?)<\/h3>/g)];
+  const toc = HELP_GROUPS.map(g => `<div class="help-grp">${esc(g)}</div>` + HELP.filter(t => t.group === g).map(t => `
+      <a data-help="${t.id}" class="${t === topic ? 'active' : ''}">${esc(t.title)}</a>
+      ${t === topic && secs.length ? `<div class="help-secs">${secs.map(m => `<a data-help="${t.id}#${m[1]}">${m[2]}</a>`).join('')}</div>` : ''}`).join('')).join('');
+  const q = S.helpQuery || '';
+  return `${pageHead('Hilfe & Anleitungen', '', 'Bedienung, Einrichtung der Zielsysteme, Fehlersuche')}
+    <div class="help">
+      <aside class="help-side">
+        <input type="search" class="help-q" placeholder="Hilfe durchsuchen …" value="${esc(q)}" aria-label="Hilfe durchsuchen">
+        <select class="help-pick" aria-label="Thema wählen">${HELP_GROUPS.map(g => `<optgroup label="${esc(g)}">${HELP.filter(t => t.group === g)
+          .map(t => `<option value="${t.id}" ${t === topic ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
+        <nav class="help-toc">${toc}</nav>
+      </aside>
+      <article class="help-doc card">
+        <div class="help-results" ${q ? '' : 'hidden'}>${q ? helpSearch(q) : ''}</div>
+        <div class="help-body" ${q ? 'hidden' : ''} data-sec="${esc(sec || '')}">
+          <div class="help-crumb">${esc(topic.group)}</div>
+          <h2>${esc(topic.title)}</h2>
+          ${topic.body}
+          <div class="help-pager">
+            ${prev ? `<a data-help="${prev.id}">← ${esc(prev.title)}</a>` : '<span></span>'}
+            ${next ? `<a data-help="${next.id}">${esc(next.title)} →</a>` : '<span></span>'}
+          </div>
+        </div>
+      </article>
+    </div>`;
+}
+function bindHelp(v) {
+  const q = $('.help-q', v), res = $('.help-results', v), body = $('.help-body', v);
+  q.addEventListener('input', () => {
+    S.helpQuery = q.value.trim();
+    res.hidden = !S.helpQuery;
+    body.hidden = !!S.helpQuery;
+    res.innerHTML = S.helpQuery ? helpSearch(S.helpQuery) : '';
+  });
+  $('.help-pick', v).addEventListener('change', e => openHelp(e.target.value));
+  const sec = body.dataset.sec;
+  const target = sec && $(`.help-body [id="${CSS.escape(sec)}"]`, v);
+  if (target) { target.classList.add('flash'); target.scrollIntoView({ block: 'start' }); }
+  else window.scrollTo(0, 0);
+  if (S.helpQuery) q.focus();
 }
 
 // ------------------------------------------------------------------ Sheet
@@ -584,7 +680,7 @@ function dnsEditor(acc) {
   let form;
   const draw = () => {
     const t = S.meta.dns_types[typeSel.value];
-    slot.innerHTML = `<div class="hint">${esc(t.hint)}</div><br>`;
+    slot.innerHTML = `<div class="hint">${esc(t.hint)} ${helpLink(DNS_HELP[typeSel.value] || 'dns', 'Anleitung')}</div><br>`;
     form = buildForm(t.fields, acc && acc.provider === typeSel.value ? acc.config : {});
     slot.appendChild(form);
   };
@@ -622,7 +718,7 @@ function systemEditor(sys) {
   let form;
   const draw = () => {
     const t = S.meta.system_types[typeSel.value];
-    slot.innerHTML = `<div class="hint">${esc(t.hint)}</div><br>`;
+    slot.innerHTML = `<div class="hint">${esc(t.hint)} ${helpLink(SYS_HELP[typeSel.value] || 'systeme', 'Anleitung')}</div><br>`;
     form = buildForm(t.fields, sys && sys.type === typeSel.value ? sys.config : {});
     slot.appendChild(form);
   };
@@ -685,11 +781,11 @@ function certEditor(c) {
   const f = document.createElement('div');
   f.innerHTML = `
     <div class="field"><label>Domains * <textarea data-role="domains" placeholder="example.de&#10;*.example.de"></textarea>
-      <span class="help">Eine Domain je Zeile, Wildcards mit *.  Alle Namen müssen über das gewählte DNS-Konto (oder per CNAME-Delegation) erreichbar sein.</span></label></div><br>
+      <span class="help">Eine Domain je Zeile, Wildcards mit *.  Alle Namen müssen über das gewählte DNS-Konto (oder per CNAME-Delegation) erreichbar sein. ${helpLink('wildcard', 'Wildcards')}</span></label></div><br>
     <div class="field"><label>DNS-Konto<select data-role="dns">${S.dns.map(d => `<option value="${d.id}">${esc(d.name)} (${esc(dnsLabel(d.provider))})</option>`).join('')}</select></label></div>
     <div data-role="manualHelp" style="margin-top:12px"></div><br>
     <div class="field"><label>Schlüsseltyp<select data-role="key">${S.meta.key_types.map(k => `<option>${k}</option>`).join('')}</select>
-      <span class="help">RSA2048 ist am kompatibelsten (Sophos, ältere Windows-Server).</span></label></div><br>
+      <span class="help">RSA2048 ist am kompatibelsten (Sophos, ältere Windows-Server). ${helpLink('zertifikate#anlegen', 'Hilfe')}</span></label></div><br>
     <label class="switch"><span>Aktiv (automatisch erneuern)</span><input type="checkbox" data-role="enabled"></label>`;
   wrap.appendChild(f);
   $('[data-role=domains]', f).value = (c?.domains || []).join('\n');
@@ -746,7 +842,7 @@ async function openCert(id) {
     ${c.last_error ? `<div class="errbox" style="margin-bottom:10px">${esc(c.last_error)}</div>` : ''}
     ${c.manual_txt ? manualActionBox(c, false) : c.manual ? manualInfo(c) : ''}
     <div class="chips" style="margin:2px 0 4px">${c.domains.map(d => `<span class="chip mono">${esc(d)}</span>`).join('')}</div>
-    <div class="sec">Ziele <button class="btn small ghost" data-a="addDep">${icon('plus')}Ziel</button></div>
+    <div class="sec"><span>Ziele ${helpLink('ziele', 'Hilfe')}</span><button class="btn small ghost" data-a="addDep">${icon('plus')}Ziel</button></div>
     <div class="lg">${c.deployments.map(d => `
       <div class="li cols-simple">
         <span class="st ${depState(d)[0]}"></span>
@@ -939,7 +1035,7 @@ async function agentGuide(c, d) {
     ${s.acme_server === 'staging' && mode !== 'none' ? `<div class="action"><div class="action-title">Achtung: CA steht auf Staging</div>
       Staging-Zertifikate sind nicht vertrauenswürdig. Im Modus „${mode === 'auto' ? 'Automatisch' : 'Explizit'}" würden passende IIS-Bindings
       umgestellt und Webseiten Zertifikatsfehler zeigen. Für Tests das Ziel auf <b>„Nur importieren"</b> stellen.</div><br>` : ''}
-    <div class="hint"><b>Voraussetzungen</b><ul style="padding-left:18px;margin:6px 0 0">
+    <div class="hint"><b>Voraussetzungen</b> ${helpLink('windows-pull', 'Ausführliche Anleitung')}<ul style="padding-left:18px;margin:6px 0 0">
       <li>Windows Server 2016 – 2025 (PowerShell 5.1 ist vorhanden)</li>
       <li>Anmeldung als <b>lokaler Administrator</b></li>
       <li>Der Server erreicht <span class="mono">${esc(url)}</span> (HTTPS, Port 443)</li></ul></div>
@@ -1163,8 +1259,10 @@ async function boot() {
   S.meta = await api('GET', '/api/meta');
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
-  const h = (location.hash || '').slice(1);
-  go(['overview', 'certs', 'dns', 'systems', 'jobs', 'settings'].includes(h) ? h : 'overview');
+  const h = decodeURIComponent((location.hash || '').slice(1));
+  if (h.startsWith('help')) S.helpRef = h.slice(5).replace('/', '#') || null;
+  const view = h.split('/')[0];
+  go(['overview', 'certs', 'dns', 'systems', 'jobs', 'settings', 'help'].includes(view) ? view : 'overview');
   startPolling();
 }
 (async () => {

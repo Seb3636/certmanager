@@ -485,3 +485,52 @@ html, body { font-size: clamp(13.5px, 12.9px + 0.12vw, 15px); }
 .chip.bad { background: var(--err-soft); color: var(--err); border-color: var(--err); }
 .warnbox { background: var(--warn-soft); color: var(--warn); padding: 7px 10px; border-radius: 10px; margin-bottom: 6px; }
 @media (max-width: 640px) { .utable thead { display: none; } .utable td { display: block; border: 0; padding: 2px 6px; } .utable tr { display: block; border-bottom: 1px solid var(--line); padding: 4px 0; } }
+
+/* Hilfe & Anleitungen */
+.help { display: grid; gap: 14px; }
+.help-side { display: flex; flex-direction: column; gap: 8px; }
+.help-q, .help-pick { width: 100%; }
+.help-toc { display: none; }
+.help-doc { padding: 18px 20px; font-size: 14px; line-height: 1.55; min-width: 0; }
+.help-doc h2 { margin: 2px 0 12px; font-size: 21px; }
+.help-doc h3 { scroll-margin-top: calc(var(--top-h) + 12px); }
+.help-doc h3.flash { animation: helpflash 1.6s ease-out; border-radius: 4px; }
+@keyframes helpflash { 0% { background: var(--primary-soft); } 100% { background: transparent; } }
+.help-doc p, .help-doc ul, .help-doc ol { margin: 0 0 10px; }
+.help-doc ul, .help-doc ol { padding-left: 20px; }
+.help-doc li { margin: 3px 0; }
+.help-doc table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: 13px; }
+.help-doc th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 5px 8px; }
+.help-doc td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; overflow-wrap: break-word; }
+.help-doc td code { white-space: nowrap; }
+@media (max-width: 639px) {
+  .help-doc { padding: 14px; }
+  .help-doc table { display: block; overflow-x: auto; }  /* breite Tabellen seitlich scrollen statt Wörter zu zerhacken */
+}
+.help-doc code { font-family: var(--mono); font-size: .9em; background: var(--bg-2); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; }
+.help-doc pre { font-family: var(--mono); font-size: 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; overflow-x: auto; white-space: pre; margin: 0 0 12px; }
+.help-doc .hint { margin: 8px 0 14px; font-size: 13px; }
+.help-doc a[data-help], .help-link { color: var(--primary); cursor: pointer; text-decoration: none; font-weight: 500; }
+.help-doc a[data-help]:hover, .help-link:hover { text-decoration: underline; }
+.help-link { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 12px; }
+.help-link svg { width: 14px; height: 14px; fill: currentColor; }
+.help-crumb { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.help-pager { display: flex; justify-content: space-between; gap: 10px; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+.help-hit { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--text) !important; font-weight: 400 !important; }
+.help-hit:hover { text-decoration: none !important; background: var(--bg-2); }
+.help-hit mark { background: var(--warn-soft); color: inherit; border-radius: 3px; }
+.btn.icon-only { padding-left: 8px; padding-right: 8px; }
+.btn.icon-only svg { margin: 0; }
+@media (min-width: 900px) {
+  .help { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
+  .help-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .help-pick { display: none; }
+  .help-toc { display: flex; flex-direction: column; }
+  .help-toc a { padding: 5px 10px; border-radius: 8px; color: var(--text); cursor: pointer; font-size: 13.5px; }
+  .help-toc a:hover { background: var(--bg-2); }
+  .help-toc a.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .help-grp { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; margin: 12px 10px 4px; }
+  .help-secs { display: flex; flex-direction: column; margin: 2px 0 6px 12px; border-left: 2px solid var(--line); }
+  .help-secs a { font-size: 12.5px; padding: 3px 10px; color: var(--muted); }
+}
