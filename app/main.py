@@ -23,6 +23,7 @@ import deployers
 import dns_providers
 import jobs
 from config import ADMIN_PASSWORD, ADMIN_USER, APP_DIR, COOKIE_SECURE
+from deployers import sophos
 from deployers import windows as win
 from secrets_store import encrypt_json, session_secret
 
@@ -383,7 +384,20 @@ def _dep_out(d: dict, cert_serial: str | None = None) -> dict:
         "last_status": d["last_status"], "last_error": d["last_error"], "last_ok": d["last_ok"],
         "last_try": d["last_try"], "last_seen": d["last_seen"],
         "pull": stype == "windows_pull",
+        "usage": _usage_out(d) if stype == "sophos" else None,
     }
+
+
+def _usage_out(d: dict) -> dict | None:
+    """Sophos: Verwendungen (WAF-Regeln, Portale …) aus dem letzten Deploy."""
+    try:
+        r = json.loads(d["last_result"] or "null") or {}
+    except ValueError:
+        return None
+    if "usages" not in r:
+        return None
+    return {"current": r.get("name"), "usages": r["usages"], "checked": r.get("checked"),
+            "uncovered": r.get("uncovered") or [], "pending_remove": r.get("pending_remove") or []}
 
 
 def _cert_out(c: dict) -> dict:
@@ -577,6 +591,25 @@ def dep_deploy(id_: int, _: str = Depends(require_login)):
     if not c["serial"]:
         raise HTTPException(400, "Noch kein Zertifikat ausgestellt")
     return {"job_id": jobs.enqueue("deploy", id_, f"{c['name']} → {s['name']}", "manuell")}
+
+
+@app.post("/api/deployments/{id_}/inspect")
+def dep_inspect(id_: int, _: str = Depends(require_login)):
+    """Sophos: Verwendungen des Zertifikats live von der Firewall lesen (ändert nichts)."""
+    d = row_or_404("deployments", id_)
+    s = row_or_404("systems", d["system_id"])
+    if s["type"] != "sophos":
+        raise HTTPException(400, "Nur für Sophos-Ziele")
+    opts = db.load_cfg(d, "options_enc")
+    try:
+        opts["_last_result"] = json.loads(d["last_result"] or "null") or {}
+    except ValueError:
+        opts["_last_result"] = {}
+    lines: list[str] = []
+    try:
+        return sophos.inspect(s, db.load_cfg(s), opts, certs.load_bundle(d["cert_id"]), lines.append)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Firewall: {e}") from e
 
 
 @app.post("/api/deployments/{id_}/token")

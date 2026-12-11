@@ -137,10 +137,15 @@ def _run_deploy(dep_id: int, log: JobLog) -> None:
             opts["_last_result"] = {}
         result = mod.deploy(system, db.load_cfg(system), opts, bundle, cert_row, log)
     except Exception as e:
-        db.ex("UPDATE deployments SET last_status='fehler', last_error=? WHERE id=?", (str(e)[:2000], dep_id))
+        partial = getattr(e, "result", None)  # z. B. Sophos: Verwendungsübersicht auch im Fehlerfall zeigen
+        if partial:
+            db.ex("UPDATE deployments SET last_status='fehler', last_error=?, last_result=? WHERE id=?",
+                  (str(e)[:2000], json.dumps(partial)[:200000], dep_id))
+        else:
+            db.ex("UPDATE deployments SET last_status='fehler', last_error=? WHERE id=?", (str(e)[:2000], dep_id))
         raise
     db.ex("""UPDATE deployments SET last_status='ok', last_error=NULL, deployed_serial=?, last_ok=?, last_result=?
-             WHERE id=?""", (bundle.serial, db.now(), json.dumps(result)[:20000], dep_id))
+             WHERE id=?""", (bundle.serial, db.now(), json.dumps(result)[:200000], dep_id))
     log("Deploy erfolgreich")
 
 

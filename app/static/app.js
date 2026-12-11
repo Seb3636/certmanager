@@ -59,10 +59,37 @@ function certState(c) {
 function depState(d) {
   if (!d.enabled) return ['', 'aus'];
   if (d.last_status === 'läuft') return ['info', 'läuft'];
-  if (d.current && d.last_status !== 'fehler') return ['ok', 'aktuell'];
+  if (d.current && d.last_status !== 'fehler') return d.usage?.uncovered?.length ? ['warn', 'Hostname prüfen'] : ['ok', 'aktuell'];
   if (d.last_status === 'fehler') return ['err', 'Fehler'];
   if (d.pull) return ['warn', 'wartet auf Agent'];
   return ['warn', 'ausstehend'];
+}
+// Sophos: Übersicht, wo das Zertifikat verwendet wird (WAF-Regeln mit Hostnamen, Portale, Mail, VPN)
+const USAGE_ENTITY = { FirewallRule: 'WAF-Regel', AdminSettings: 'Admin-/User-Portal', EmailConfiguration: 'Mail (SMTP-TLS)',
+  SSLTunnelAccessSettings: 'SSL-VPN' };
+const USAGE_STATE = { ok: ['ok', 'korrekt'], hostname: ['warn', 'nicht abgedeckt'], alt: ['err', 'altes Zertifikat'],
+  fremd: ['', 'anderes Zertifikat'] };
+function usageBlock(u, live) {
+  if (!u) return '';
+  const rows = u.usages.filter(x => x.status !== 'fremd');
+  const other = u.usages.filter(x => x.status === 'fremd');
+  const row = x => `<tr class="u-${x.status}">
+      <td>${badge(USAGE_STATE[x.status] || ['', x.status])}</td>
+      <td>${x.object === x.entity ? `<b>${esc(USAGE_ENTITY[x.entity] || x.entity)}</b>`
+        : `<b>${esc(x.object)}</b><div class="muted">${esc(USAGE_ENTITY[x.entity] || x.entity)}</div>`}</td>
+      <td>${x.hostnames.length ? x.hostnames.map(h => `<span class="chip mono ${h.ok ? '' : 'bad'}" title="${h.ok ? 'vom Zertifikat abgedeckt' : 'NICHT vom Zertifikat abgedeckt'}">${esc(h.name)}</span>`).join(' ') : '<span class="muted">–</span>'}</td>
+      <td class="mono">${x.before?.length ? `<span class="muted">${x.before.map(esc).join(', ')} →</span><br>` : ''}${esc(x.cert)}</td>
+    </tr>`;
+  return `<div class="usage">
+    <div class="usage-head">${live ? 'Live von der Firewall' : 'Stand letzter Deploy'}${u.checked ? ' · ' + ago(u.checked) : ''}
+      ${u.current ? ` · aktiv: <span class="mono">${esc(u.current)}</span>` : ''}</div>
+    ${u.uncovered?.length ? `<div class="warnbox">Vom Zertifikat nicht abgedeckt: ${u.uncovered.map(esc).join(', ')} – Wildcards gelten nur für eine Ebene (z. B. deckt *.example.de weder example.de noch a.b.example.de ab).</div>` : ''}
+    ${u.pending_remove?.length ? `<div class="warnbox">Alte Zertifikate noch vorhanden: ${u.pending_remove.map(esc).join(', ')}</div>` : ''}
+    ${rows.length ? `<table class="utable"><thead><tr><th>Status</th><th>Verwendet in</th><th>Hostnamen</th><th>Zertifikat</th></tr></thead>
+      <tbody>${rows.map(row).join('')}</tbody></table>` : '<div class="muted">Keine Verwendung auf der Firewall gefunden.</div>'}
+    ${other.length ? `<details class="more"><summary>${other.length} weitere WAF-Regel(n) mit anderem Zertifikat, deren Hostnamen dieses Zertifikat abdeckt</summary>
+      <table class="utable"><tbody>${other.map(row).join('')}</tbody></table></details>` : ''}
+  </div>`;
 }
 const badge = ([cls, txt]) => `<span class="badge ${cls}"><span class="dot"></span>${esc(txt)}</span>`;
 // TXT-Name für die DNS-01-Challenge: Wildcard und Basisdomain teilen sich denselben Namen
@@ -701,7 +728,7 @@ async function openCert(id) {
   const dns = S.dns.find(d => d.id === c.dns_account_id);
   const el = document.createElement('div');
   const days = c.days_left != null ? Math.floor(c.days_left) : null;
-  const target = d => d.system_type === 'sophos' ? d.options.cert_name : d.system_type === 'linux_sftp' ? d.options.remote_dir
+  const target = d => d.system_type === 'sophos' ? (d.usage?.current || d.options.cert_name) : d.system_type === 'linux_sftp' ? d.options.remote_dir
     : d.system_type === 'windows_smb' ? `${smbFormatLabel(d.options.format)} · ${d.options.filename || 'Standardname'}` : '';
   el.innerHTML = `
     <div class="summary">
@@ -728,11 +755,13 @@ async function openCert(id) {
             ${d.pull ? `Agent ${ago(d.last_seen)}` : `Erfolg ${d.last_ok ? ago(d.last_ok) : 'nie'}`}</div></div>
         <div class="li-end">${badge(depState(d))}</div><span></span>
         ${d.last_error ? `<div class="li-full errbox">${esc(d.last_error)}</div>` : ''}
+        ${d.system_type === 'sophos' ? `<div class="li-full" data-usage="${d.id}">${usageBlock(d.usage, false)}</div>` : ''}
         <div class="li-full li-actions">
           ${d.pull ? `<button class="btn small primary" data-a="guide" data-d="${d.id}">Installation</button>
                       <a class="btn small" href="/api/deployments/${d.id}/agent.ps1">Skript</a>
                       <button class="btn small" data-a="token" data-d="${d.id}">Token neu</button>`
                    : `<button class="btn small" data-a="deploy" data-d="${d.id}" ${c.serial ? '' : 'disabled'}>Deployen</button>`}
+          ${d.system_type === 'sophos' ? `<button class="btn small" data-a="inspect" data-d="${d.id}">Firewall prüfen</button>` : ''}
           <button class="btn small" data-a="editDep" data-d="${d.id}">Bearbeiten</button>
           <button class="btn small ghost danger" data-a="delDep" data-d="${d.id}">Entfernen</button>
         </div>
@@ -754,6 +783,13 @@ async function openCert(id) {
     addDep: () => depEditor(c, null),
     deploy: async d => { await guarded(() => api('POST', `/api/deployments/${d}/deploy`), 'Deploy eingeplant'); openCert(c.id); },
     editDep: d => depEditor(c, c.deployments.find(x => x.id === d)),
+    inspect: async d => {
+      const box = $(`[data-usage="${d}"]`, el);
+      box.innerHTML = '<div class="muted">Lese Firewall …</div>';
+      clearInterval(S.sheetTimer);  // Auto-Aktualisierung würde das Live-Ergebnis überschreiben
+      try { box.innerHTML = usageBlock(await api('POST', `/api/deployments/${d}/inspect`), true); }
+      catch (e) { box.innerHTML = `<div class="errbox">${esc(e.message || e)}</div>`; }
+    },
     guide: d => agentGuide(c, c.deployments.find(x => x.id === d)),
     delDep: async d => { if (!confirm('Zuordnung entfernen?')) return; await guarded(() => api('DELETE', `/api/deployments/${d}`), 'Entfernt'); openCert(c.id); },
     token: async d => { if (!confirm('Neues Token erzeugen? Der installierte Agent muss danach neu installiert werden.')) return;
