@@ -8,7 +8,7 @@ Docker-Container, der Let's-Encrypt-Zertifikate per **DNS-01-Challenge** ausstel
 |---|---|
 | ACME | [lego](https://github.com/go-acme/lego) v5.5.2 (im Image fest gepinnt) |
 | DNS | Cloudflare (API-Token), Strato (Kundenlogin via strato-certbot), Host Europe (KIS per Headless-Chromium), ~220 weitere Provider über lego |
-| Ziele | Sophos Firewall (XML-API), Windows/IIS (Push per OpenSSH **oder** Pull-Agent), Linux (SFTP) |
+| Ziele | Sophos Firewall (XML-API, Zertifikatstausch inkl. WAF-Regeln), Windows/IIS (Push per OpenSSH **oder** Pull-Agent), Linux (SFTP), Windows-Freigabe (SMB) |
 | Betrieb | Warteschlange mit Wiederholung, Kontrolle nach jedem Deploy, E-Mail bei Fehlern/Ablauf |
 
 ---
@@ -29,7 +29,7 @@ Docker-Container, der Let's-Encrypt-Zertifikate per **DNS-01-Challenge** ausstel
     ├── dns_providers.py      DNS-Schemata → lego-Umgebung
     ├── lego_providers.json   Provider-Katalog (aus lego v5.5.2 generiert)
     ├── hooks/                strato_hook.py, hosteurope_hook.py (lego exec)
-    ├── deployers/            sophos.py, windows.py, linux.py, ssh_common.py
+    ├── deployers/            sophos.py, windows.py, linux.py, smb.py, ssh_common.py
     ├── ps/                   windows_core.ps1, deploy_push.ps1, agent.ps1
     ├── static/               index.html, app.js, app.css
     └── requirements.txt
@@ -103,20 +103,70 @@ Provider-Code wählen (z. B. `hetzner`, `inwx`, `ionos`, `netcup`, `dnsupdate` f
 
 ## Sophos Firewall (XGS/SFOS)
 
-1. *Sicherung & Firmware › API*: API-Konfiguration aktivieren, IP des Docker-Hosts als erlaubte Adresse eintragen.
-2. Eigenen Admin für die API anlegen (Profil mit Schreibrecht auf *Objekte/Zertifikate*).
-3. Im CertManager System vom Typ *Sophos Firewall* anlegen (Port 4444).
+### Einrichtung
 
-SFOS kann ein Zertifikat, das gerade verwendet wird (WAF-Regel, Admin-/User-Portal, SMTP-TLS, SSL-VPN), **nicht ersetzen**. Deshalb gilt standardmäßig *Namensschema: mit Zeitstempel*:
+1. *Sicherung & Firmware › API*: API-Konfiguration aktivieren, IP des Docker-Hosts als erlaubte Adresse eintragen.
+2. Eigenen Admin für die API anlegen. Das Profil braucht Lese- und Schreibrecht auf:
+   - *Objekte › Zertifikate* (Upload, Löschen)
+   - *Regeln und Richtlinien* (WAF-Regeln, Regelgruppen)
+   - *Administration* (Zertifikat von Admin-/User-Portal)
+   - *E-Mail* (SMTP-TLS-Zertifikat) und *VPN* (SSL-VPN-Serverzertifikat), sofern dort Zertifikate dieser Zuordnung verwendet werden
+3. Im CertManager ein System vom Typ *Sophos Firewall* anlegen (Port 4444) und *Speichern & testen*.
+4. Am Zertifikat **+ Ziel** → Sophos wählen, **Basisname** vergeben (max. 36 Zeichen, z. B. `LE_wildcard_example_de`).
+5. **Vor dem ersten Deploy:** *Firewall prüfen* klicken und die Übersicht kontrollieren (siehe unten). Ein Backup der Firewall-Konfiguration ist vor dem ersten Lauf empfehlenswert.
+
+### Warum Zeitstempel im Namen
+
+SFOS kann ein Zertifikat, das gerade verwendet wird (WAF-Regel, Admin-/User-Portal, SMTP-TLS, SSL-VPN), **nicht ersetzen**. Deshalb gilt standardmäßig *Namensschema: mit Zeitstempel*.
+
+### Ablauf pro Deploy
 
 1. Zwischenzertifikat als CA hochladen (falls fehlend).
-2. Neues Zertifikat **zusätzlich** anlegen als `<Basisname>_<JJJJMMTT-HHMM>` (Ausstellungszeitpunkt UTC, z. B. `LE_www_example_de_20261211-0930`) und Seriennummer kontrollieren. Der Name ist pro Zertifikat fest – ein wiederholter Deploy legt nichts doppelt an.
-3. In den Entitäten des Zielsystems (Standard: `FirewallRule` = WAF, `AdminSettings` = Admin-/User-Portal, `EmailConfiguration` = SMTP-TLS, `SSLTunnelAccessSettings` = SSL-VPN) jedes Feld mit „Cert" im Namen, das auf `<Basisname>` oder `<Basisname>_<Zeitstempel>` zeigt, auf das neue Zertifikat umstellen. Betroffene Firewall-Regelgruppen werden danach wiederhergestellt.
-4. Vorgänger löschen. SFOS verweigert das, solange das Zertifikat noch verwendet wird – dann endet der Deploy **mit Fehler** (inkl. Mail), statt dass irgendwo das alte Zertifikat abläuft. Die fehlende Stelle auf der Firewall umstellen bzw. die Entität am Zielsystem ergänzen.
+2. Neues Zertifikat **zusätzlich** anlegen als `<Basisname>_<JJJJMMTT-HHMM>` und Seriennummer kontrollieren. Der Zeitstempel ist der Ausstellungszeitpunkt (UTC), z. B. `LE_www_example_de_20261211-0930`. Der Name ist pro Zertifikat fest, ein wiederholter Deploy legt nichts doppelt an.
+3. In den *Entitäten mit Zertifikatsbezug* jedes Feld umstellen, dessen Name „Cert“ enthält und das auf `<Basisname>` oder `<Basisname>_<Zeitstempel>` zeigt. Betroffene Firewall-Regelgruppen werden danach wiederhergestellt, weil SFOS eine geänderte Regel sonst aus ihrer Gruppe lösen kann.
+4. **Kontrolle:** Die Firewall wird erneut ausgelesen. Jede vorher gefundene Stelle muss jetzt auf das neue Zertifikat zeigen, sonst endet der Deploy mit Fehler.
+5. Vorgänger löschen. SFOS verweigert das, solange ein Vorgänger noch verwendet wird. Der Deploy endet dann **mit Fehler** (inkl. Mail), statt dass irgendwo das alte Zertifikat unbemerkt abläuft.
 
-**Übersicht in der UI:** Am Zertifikat zeigt jedes Sophos-Ziel eine Tabelle aller Verwendungen: WAF-Regel bzw. Portal/Mail/VPN, die in der WAF-Regel eingetragenen Hostnamen, Zertifikat vorher → nachher und Status. Nach jedem Tausch wird die Firewall erneut ausgelesen und geprüft, ob jede vorher gefundene Stelle wirklich auf das neue Zertifikat zeigt (sonst Fehler). Hostnamen, die das Zertifikat nicht abdeckt, sind rot markiert. Das betrifft vor allem Wildcards, die nur eine Ebene abdecken: `*.example.de` deckt weder `example.de` noch `a.b.example.de`. Solche Hostnamen erzeugen eine Warnung („Hostname prüfen“), aber keinen Fehler. Aufgeklappt erscheinen WAF-Regeln, die ein anderes Zertifikat nutzen, deren Hostnamen dieses Zertifikat aber abdecken würde. „Firewall prüfen“ liest den aktuellen Stand live, ohne etwas zu ändern.
+Bestehende Zuordnungen mit festem Namen werden beim nächsten Deploy automatisch abgelöst, Verwendungen des alten Namens werden mit umgestellt. *Fester Name* (alter Ablauf mit `update`) bleibt wählbar für Zertifikate, die nirgends verwendet werden. *Vorgänger löschen* lässt sich abschalten, dann bleiben die alten Zertifikate liegen und werden in der Übersicht angezeigt.
 
-Bestehende Zuordnungen mit festem Namen werden beim nächsten Deploy automatisch abgelöst (Verwendungen des alten Namens werden mit umgestellt). *Fester Name* (alter Ablauf mit `update`) bleibt wählbar für Zertifikate, die nirgends verwendet werden.
+### Entitäten mit Zertifikatsbezug (Feld am Zielsystem)
+
+| Entität | Bedeutung |
+|---|---|
+| `FirewallRule` | WAF-Regeln (`HTTPBasedPolicy/Certificate`, Hostnamen aus `Domains/Domain`) |
+| `AdminSettings` | Zertifikat für Admin-Konsole / User-Portal / Captive Portal |
+| `EmailConfiguration` | SMTP-TLS-Zertifikat (MTA) |
+| `SSLTunnelAccessSettings` | Serverzertifikat SSL-VPN |
+
+Weitere Namen der XML-API lassen sich ergänzen, durch Leerzeichen oder Komma getrennt. Entitäten, die die Firewall nicht kennt, werden mit Hinweis im Log übersprungen.
+Listen-Objekte wie Regeln werden vollständig zurückgeschrieben. Bei Einstellungs-Objekten wie `AdminSettings` wird nur der betroffene Abschnitt geschrieben, z. B. `WebAdminSettings`.
+
+### Übersicht in der UI
+
+Am Zertifikat zeigt jedes Sophos-Ziel eine Tabelle aller Verwendungen, gespeichert beim letzten Deploy (auch bei Fehler):
+
+| Spalte | Inhalt |
+|---|---|
+| Status | **korrekt** · **nicht abgedeckt** (Hostname passt nicht zum Zertifikat) · **altes Zertifikat** (zeigt noch auf Vorgänger) |
+| Verwendet in | Name der WAF-Regel bzw. Admin-/User-Portal, Mail (SMTP-TLS), SSL-VPN |
+| Hostnamen | in der WAF-Regel eingetragene Domains; rot = vom Zertifikat nicht abgedeckt |
+| Zertifikat | vorher → nachher |
+
+- **Wildcards** decken genau eine Ebene ab: `*.example.de` deckt `www.example.de`, aber **nicht** `example.de` und nicht `a.b.example.de`. Solche Hostnamen erzeugen am Ziel den Status *Hostname prüfen* (Warnung, kein Fehler). Abhilfe: Domain zusätzlich ins Zertifikat aufnehmen, z. B. `example.de` neben `*.example.de`.
+- Aufklappbar: WAF-Regeln mit **anderem** Zertifikat, deren Hostnamen dieses Zertifikat vollständig abdecken würde. Das hilft beim Umstieg auf Wildcard-Zertifikate.
+- **Firewall prüfen** liest den aktuellen Stand live (`POST /api/deployments/{id}/inspect`) und ändert nichts.
+- Das Job-Log enthält dieselbe Übersicht als Text.
+
+### Fehlerbilder
+
+| Meldung | Ursache / Abhilfe |
+|---|---|
+| *Vorgänger … sind noch in Verwendung* | Das alte Zertifikat wird an einer Stelle genutzt, die nicht durchsucht wurde. Stelle auf der Firewall umstellen oder Entität am Zielsystem ergänzen, danach erneut deployen. |
+| *nicht alle Verwendungen umgestellt* / *nach dem Tausch nicht auf neuem Zertifikat* | SFOS hat das Zurückschreiben abgelehnt oder nicht übernommen. Details im Job-Log, betroffene Regel in der Übersicht rot. Ggf. Rechte des API-Admins prüfen. |
+| *Upload fehlgeschlagen … in Verwendung* | Nur bei *Fester Name*: auf *Mit Zeitstempel* umstellen. |
+| *Hostname prüfen* | Hostname der WAF-Regel ist nicht im Zertifikat enthalten (siehe Wildcards). |
+
+> Getestet gegen eine simulierte XML-API. Das Zurückschreiben von `AdminSettings` und `EmailConfiguration` ist auf echter Hardware noch nicht verifiziert. Den ersten Lauf deshalb beobachten.
 
 ## Windows / IIS – Push per OpenSSH
 

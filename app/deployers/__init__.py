@@ -41,6 +41,7 @@ TYPES: dict[str, dict] = {
     "sophos": {
         "label": "Sophos Firewall (XML-API)",
         "hint": "API unter Sicherung & Firmware › API aktivieren und die IP dieses Containers erlauben. "
+                "Der API-Admin braucht Schreibrecht auf Zertifikate, Regeln, Administration, E-Mail und VPN. "
                 "SFOS kann verwendete Zertifikate nicht ersetzen: jede Erneuerung wird daher als "
                 "<Basisname>_<Zeitstempel> angelegt, alle Verwendungen (WAF-Regeln, Admin-/User-Portal, "
                 "SMTP-TLS, SSL-VPN) werden umgestellt und der Vorgänger gelöscht.",
