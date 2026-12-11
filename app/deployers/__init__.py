@@ -41,17 +41,34 @@ TYPES: dict[str, dict] = {
     "sophos": {
         "label": "Sophos Firewall (XML-API)",
         "hint": "API unter Sicherung & Firmware › API aktivieren und die IP dieses Containers erlauben. "
-                "Das Zertifikat wird unter festem Namen ersetzt – WAF-Regeln/Admin-Portal behalten die Referenz.",
+                "Der API-Admin braucht Schreibrecht auf Zertifikate, Regeln, Administration, E-Mail und VPN. "
+                "SFOS kann verwendete Zertifikate nicht ersetzen: jede Erneuerung wird daher als "
+                "<Basisname>_<Zeitstempel> angelegt, alle Verwendungen (WAF-Regeln, Admin-/User-Portal, "
+                "SMTP-TLS, SSL-VPN) werden umgestellt und der Vorgänger gelöscht.",
         "fields": [
             {"key": "host", "label": "Host / IP", "type": "text", "required": True},
             {"key": "port", "label": "Admin-Port", "type": "number", "default": 4444},
             {"key": "username", "label": "API-Benutzer", "type": "text", "required": True},
             {"key": "password", "label": "Passwort", "type": "password", "secret": True, "required": True},
             {"key": "verify_tls", "label": "TLS-Zertifikat der Firewall prüfen", "type": "bool", "default": False},
+            {"key": "ref_entities", "label": "Entitäten mit Zertifikatsbezug", "type": "text",
+             "default": "FirewallRule AdminSettings EmailConfiguration SSLTunnelAccessSettings",
+             "help": "API-Entitäten, in denen Verweise auf das alte Zertifikat gesucht und ersetzt werden "
+                     "(alle Felder, deren Name 'Cert' enthält). FirewallRule = WAF, AdminSettings = Admin-/"
+                     "User-Portal, EmailConfiguration = SMTP-TLS, SSLTunnelAccessSettings = SSL-VPN."},
         ],
         "deploy_fields": [
-            {"key": "cert_name", "label": "Name auf der Firewall", "type": "text", "required": True,
-             "help": "1–50 Zeichen: A-Z a-z 0-9 _ @ . -  (z. B. LE_www_example_de)"},
+            {"key": "cert_name", "label": "Basisname auf der Firewall", "type": "text", "required": True,
+             "help": "A-Z a-z 0-9 _ @ . -  (z. B. LE_www_example_de). Mit Zeitstempel max. 36 Zeichen, "
+                     "angelegt wird z. B. LE_www_example_de_20261211-0930 (Ausstellung, UTC)."},
+            {"key": "name_mode", "label": "Namensschema", "type": "select", "default": "timestamp",
+             "options": [["timestamp", "Mit Zeitstempel, Verwendungen umstellen (empfohlen)"],
+                         ["fixed", "Fester Name, ersetzen (nur wenn nirgends verwendet)"]],
+             "help": "Ein bisher fest benanntes Zertifikat wird beim ersten Lauf automatisch abgelöst."},
+            {"key": "remove_old", "label": "Vorgänger löschen", "type": "bool", "default": True,
+             "show_if": {"name_mode": "timestamp"},
+             "help": "Schlägt fehl, wenn der Vorgänger noch irgendwo verwendet wird – der Deploy meldet dann "
+                     "einen Fehler, damit keine Stelle mit dem alten Zertifikat übersehen wird."},
             {"key": "upload_ca", "label": "Zwischenzertifikat als CA hochladen", "type": "bool", "default": True,
              "help": "Nötig, damit die WAF die vollständige Kette ausliefert."},
         ],
