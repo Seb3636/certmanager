@@ -130,7 +130,12 @@ def _run_deploy(dep_id: int, log: JobLog) -> None:
     log(f"Deploy {cert_row['name']} (Serial {bundle.serial}) → {system['name']} [{t['label']}]")
     try:
         mod = deployers.module_for(system["type"])
-        result = mod.deploy(system, db.load_cfg(system), db.load_cfg(dep, "options_enc"), bundle, cert_row, log)
+        opts = db.load_cfg(dep, "options_enc")
+        try:  # Ergebnis des letzten erfolgreichen Deploys (z. B. Name des Vorgängers auf der Sophos)
+            opts["_last_result"] = json.loads(dep["last_result"] or "null") or {}
+        except ValueError:
+            opts["_last_result"] = {}
+        result = mod.deploy(system, db.load_cfg(system), opts, bundle, cert_row, log)
     except Exception as e:
         db.ex("UPDATE deployments SET last_status='fehler', last_error=? WHERE id=?", (str(e)[:2000], dep_id))
         raise

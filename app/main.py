@@ -530,8 +530,10 @@ async def _dep_save(request: Request, id_: int | None):
     opts = data.get("options") or {}
     opts = merge(opts, old, deployers.secret_keys(stype, deploy=True))
     required(deployers.TYPES[stype]["deploy_fields"], opts)
-    if stype == "sophos" and not re.match(r"^[A-Za-z0-9_@.\-]{1,50}$", opts.get("cert_name", "")):
-        raise HTTPException(400, "Name auf der Firewall: 1–50 Zeichen aus A-Z a-z 0-9 _ @ . -")
+    if stype == "sophos":
+        maxlen = 50 if opts.get("name_mode") == "fixed" else 36
+        if not re.match(rf"^[A-Za-z0-9_@.\-]{{1,{maxlen}}}$", opts.get("cert_name", "")):
+            raise HTTPException(400, f"Name auf der Firewall: 1–{maxlen} Zeichen aus A-Z a-z 0-9 _ @ . -")
     if stype == "windows_smb" and opts.get("format") == "jks" and len(opts.get("password") or "") < 6:
         raise HTTPException(400, "JKS: Keystore-Passwort mit mindestens 6 Zeichen angeben")
     opts["agent_pfx_password"] = old.get("agent_pfx_password") or certs.random_password()

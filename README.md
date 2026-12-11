@@ -107,7 +107,14 @@ Provider-Code wählen (z. B. `hetzner`, `inwx`, `ionos`, `netcup`, `dnsupdate` f
 2. Eigenen Admin für die API anlegen (Profil mit Schreibrecht auf *Objekte/Zertifikate*).
 3. Im CertManager System vom Typ *Sophos Firewall* anlegen (Port 4444).
 
-Ablauf pro Deploy: Zwischenzertifikat als CA hochladen (falls fehlend) → Zertifikat unter dem festen Namen **ersetzen** (`update`) bzw. beim ersten Mal anlegen (`add`) → Zertifikat wieder auslesen und **Seriennummer vergleichen**. WAF-Regeln und Admin-Portal behalten die Referenz auf den Namen.
+SFOS kann ein Zertifikat, das gerade verwendet wird (WAF-Regel, Admin-/User-Portal, SMTP-TLS, SSL-VPN), **nicht ersetzen**. Deshalb gilt standardmäßig *Namensschema: mit Zeitstempel*:
+
+1. Zwischenzertifikat als CA hochladen (falls fehlend).
+2. Neues Zertifikat **zusätzlich** anlegen als `<Basisname>_<JJJJMMTT-HHMM>` (Ausstellungszeitpunkt UTC, z. B. `LE_www_example_de_20261211-0930`) und Seriennummer kontrollieren. Der Name ist pro Zertifikat fest – ein wiederholter Deploy legt nichts doppelt an.
+3. In den Entitäten des Zielsystems (Standard: `FirewallRule` = WAF, `AdminSettings` = Admin-/User-Portal, `EmailConfiguration` = SMTP-TLS, `SSLTunnelAccessSettings` = SSL-VPN) jedes Feld mit „Cert" im Namen, das auf `<Basisname>` oder `<Basisname>_<Zeitstempel>` zeigt, auf das neue Zertifikat umstellen. Betroffene Firewall-Regelgruppen werden danach wiederhergestellt.
+4. Vorgänger löschen. SFOS verweigert das, solange das Zertifikat noch verwendet wird – dann endet der Deploy **mit Fehler** (inkl. Mail), statt dass irgendwo das alte Zertifikat abläuft. Die fehlende Stelle auf der Firewall umstellen bzw. die Entität am Zielsystem ergänzen.
+
+Bestehende Zuordnungen mit festem Namen werden beim nächsten Deploy automatisch abgelöst (Verwendungen des alten Namens werden mit umgestellt). *Fester Name* (alter Ablauf mit `update`) bleibt wählbar für Zertifikate, die nirgends verwendet werden.
 
 ## Windows / IIS – Push per OpenSSH
 

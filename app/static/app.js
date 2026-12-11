@@ -798,7 +798,7 @@ function depEditor(c, dep, presetSystemId) {
     const s = S.systems.find(x => x.id === Number(sysSel.value));
     const t = S.meta.system_types[s.type];
     const vals = dep ? dep.options : {};
-    if (!dep && s.type === 'sophos') vals.cert_name = ('LE_' + (c.domains[0] || c.name)).replace('*', 'wildcard').replace(/[^A-Za-z0-9_@.-]/g, '_').slice(0, 50);
+    if (!dep && s.type === 'sophos') vals.cert_name = ('LE_' + (c.domains[0] || c.name)).replace('*', 'wildcard').replace(/[^A-Za-z0-9_@.-]/g, '_').slice(0, 36);
     slot.innerHTML = s.type === 'windows_pull' ? '<div class="hint">Nach dem Speichern öffnet sich die <b>Installationsanleitung</b> für den Agent (später jederzeit über „Installation" am Ziel).</div><br>' : '';
     form = buildForm(t.deploy_fields, vals);
     slot.appendChild(form);
