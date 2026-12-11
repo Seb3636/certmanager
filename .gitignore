@@ -16,3 +16,8 @@ data/
 *.log
 .vscode/
 .idea/
+
+# Update/Backup (./cm.sh)
+backups/
+.updater/
+.env.vor-wiederherstellung-*

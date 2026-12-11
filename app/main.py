@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import io
 import json
+import os
 import re
 import secrets
 import threading
@@ -22,7 +23,7 @@ import db
 import deployers
 import dns_providers
 import jobs
-from config import ADMIN_PASSWORD, ADMIN_USER, APP_DIR, COOKIE_SECURE
+from config import ADMIN_PASSWORD, ADMIN_USER, APP_DIR, COOKIE_SECURE, DATA_DIR
 from deployers import sophos
 from deployers import windows as win
 from secrets_store import encrypt_json, session_secret
@@ -154,6 +155,7 @@ def row_or_404(table: str, id_: int) -> dict:
 def meta(_: str = Depends(require_login)):
     return {
         "version": VERSION,
+        "commit": GIT_COMMIT,
         "lego": acme.lego_version(),
         "dns_types": dns_providers.schema(),
         "system_types": deployers.schema(),
@@ -708,6 +710,77 @@ def job_get(id_: int, _: str = Depends(require_login)):
 @app.post("/api/check")
 def check_now(_: str = Depends(require_login)):
     return jobs.check_due("manuell")
+
+
+# ================================================================ System: Update, Backup, Wiederherstellung
+# Die Aktionen führt der Updater-Container (./cm.sh daemon) aus. Dieser Container hat keinen
+# Zugriff auf Docker oder den Host: er legt nur einen Auftrag im Daten-Volume ab und liest den Stand.
+
+GIT_COMMIT = os.environ.get("CM_GIT_COMMIT", "").strip()
+UPDATER_DIR = DATA_DIR / "updater"
+BACKUP_NAME_RE = re.compile(r"^cm-\d{8}-\d{6}(-[A-Za-z0-9._-]+)?$")
+SYSTEM_ACTIONS = {"check", "backup", "update", "restore", "delete"}
+
+
+def _read_json(name: str) -> dict | None:
+    try:
+        return json.loads((UPDATER_DIR / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _updater_state() -> dict:
+    st = _read_json("status.json") or {}
+    alive = bool(st.get("alive")) and time.time() - float(st.get("alive", 0)) < 20
+    return {"alive": alive, "busy": bool(st.get("busy")) and alive,
+            "pending": (UPDATER_DIR / "request").exists(), **{k: st.get(k) for k in
+            ("action", "started", "finished", "result", "message", "script_version")}}
+
+
+@app.get("/api/system")
+def system_info(_: str = Depends(require_login)):
+    try:
+        log = (UPDATER_DIR / "log.txt").read_text(encoding="utf-8", errors="replace")[-20000:]
+    except OSError:
+        log = ""
+    running = db.q1("SELECT COUNT(*) AS n FROM jobs WHERE status='läuft'")["n"]
+    return {"version": VERSION, "commit": GIT_COMMIT, "updater": _updater_state(),
+            "check": _read_json("check.json"), "backups": _read_json("backups.json"),
+            "log": log, "jobs_running": running}
+
+
+@app.post("/api/system/action")
+async def system_action(request: Request, _: str = Depends(require_login)):
+    data = await request.json()
+    action = str(data.get("action", ""))
+    if action not in SYSTEM_ACTIONS:
+        raise HTTPException(400, "Unbekannte Aktion")
+    st = _updater_state()
+    if not st["alive"]:
+        raise HTTPException(409, "Der Updater-Container läuft nicht (docker compose up -d --build updater) "
+                                 "– alternativ ./cm.sh auf dem Docker-Host verwenden")
+    if st["busy"] or st["pending"]:
+        raise HTTPException(409, "Der Updater führt bereits eine Aktion aus")
+    name = str(data.get("name", "")).strip()
+    if action in ("restore", "delete") and not BACKUP_NAME_RE.match(name):
+        raise HTTPException(400, "Ungültiger Backup-Name")
+    if action in ("update", "restore") and not data.get("force"):
+        if db.q1("SELECT COUNT(*) AS n FROM jobs WHERE status='läuft'")["n"]:
+            raise HTTPException(409, "Es laufen gerade Aufträge (Ausstellung/Verteilung). Bitte warten "
+                                     "oder trotzdem fortfahren – sie werden nach dem Neustart wiederholt.")
+    note = re.sub(r"[\x00-\x1f\"\\`$]", "", str(data.get("note", "")))[:120]
+    lines = [f"action={action}"]
+    if action in ("restore", "delete"):
+        lines.append(f"name={name}")
+    if action == "backup" and note:
+        lines.append(f"note={note}")
+    if action == "update" and data.get("reinstall"):
+        lines.append("force=1")
+    UPDATER_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = UPDATER_DIR / f".request-{secrets.token_hex(4)}"
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp.replace(UPDATER_DIR / "request")
+    return {"ok": True}
 
 
 # ================================================================ UI

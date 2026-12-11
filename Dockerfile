@@ -11,6 +11,8 @@ ARG WITH_BROWSER=true
 # strato-certbot, fester Commit
 ARG STRATO_CERTBOT_REF=13dac53af6ed160e2bbabe3dbd764d72d1043e16
 
+# Code-Stand (Commit), wird von ./cm.sh beim Bauen gesetzt und in der Oberfläche angezeigt
+ARG CM_GIT_COMMIT=
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CM_DATA_DIR=/data \
@@ -32,7 +34,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
  && rm -rf /var/lib/apt/lists/* /root/.cache
 
 COPY app/ /app/
-RUN chmod 0755 /app/hooks/*.py \
+ENV CM_GIT_COMMIT=${CM_GIT_COMMIT}
+# a+rX: unabhängig von der umask beim git pull auf dem Host lesbar für den Benutzer certmanager
+RUN chmod -R a+rX /app && chmod 0755 /app/hooks/*.py \
  && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin certmanager \
  && mkdir -p /data && chown certmanager:certmanager /data \
  && lego --help > /dev/null
