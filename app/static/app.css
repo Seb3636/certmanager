@@ -534,3 +534,10 @@ html, body { font-size: clamp(13.5px, 12.9px + 0.12vw, 15px); }
   .help-secs { display: flex; flex-direction: column; margin: 2px 0 6px 12px; border-left: 2px solid var(--line); }
   .help-secs a { font-size: 12.5px; padding: 3px 10px; color: var(--muted); }
 }
+
+/* System & Updates: Backup-Zeilen, auf schmalen Bildschirmen Knöpfe unter den Text */
+.li.bkrow { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 640px) {
+  .li.bkrow { grid-template-columns: minmax(0, 1fr); }
+  .li.bkrow .li-sub { white-space: normal; }
+}

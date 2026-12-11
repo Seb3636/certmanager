@@ -20,6 +20,9 @@ Docker-Container, der Let's-Encrypt-Zertifikate per **DNS-01-Challenge** ausstel
 ├── docker-compose.yml
 ├── .env                      ← aus .env.example
 ├── Dockerfile
+├── cm.sh                     Update, Backup, Wiederherstellung (Konsole + Updater)
+├── updater/Dockerfile        Updater-Container für die Web-Oberfläche
+├── backups/                  Backups (von cm.sh angelegt, nicht versioniert)
 └── app/
     ├── main.py               Web-API + UI-Auslieferung
     ├── config.py / db.py / secrets_store.py
@@ -38,6 +41,7 @@ Docker-Container, der Let's-Encrypt-Zertifikate per **DNS-01-Challenge** ausstel
 ## Installation
 
 ```bash
+git clone <Repository-URL> ~/cert-manager   # als git-Klon, damit Updates funktionieren
 cd ~/cert-manager
 cp .env.example .env        # CM_ADMIN_PASSWORD und CM_SECRET_KEY setzen (openssl rand -hex 32)
 docker compose up -d --build
@@ -240,9 +244,34 @@ Legt das Zertifikat als **eine Datei im gewählten Exportformat** auf einer SMB-
 
 ---
 
+## Update, Backup & Wiederherstellung
+
+Seite **System & Updates** in der Oberfläche oder `./cm.sh` auf dem Docker-Host. Ausgeführt wird alles von `cm.sh`; die Oberfläche beauftragt dafür den Dienst `updater` (eigener Container mit Docker-Socket, startet mit `docker compose up -d --build`). Der CertManager-Container selbst hat keinen Docker-Zugriff – er legt nur einen Auftrag in `/data/updater` ab und liest Status, Protokoll und Backup-Liste von dort.
+
+```bash
+./cm.sh status                 # Code-Stand, Container, Backups, verfügbare Updates
+./cm.sh check                  # nach Updates suchen (git fetch)
+./cm.sh update [--force]       # Backup → git pull → Build → Neustart → Kontrolle
+./cm.sh backup "Notiz"         # komplettes Backup
+./cm.sh list                   # Backups anzeigen
+./cm.sh restore cm-…           # Backup einspielen (vorher automatisches Sicherheits-Backup)
+./cm.sh delete cm-…            # Backup löschen
+./cm.sh setup-key              # Deploy Key für private Repositorys erzeugen
+```
+
+**Voraussetzungen:** Projektordner ist ein `git clone` mit Upstream-Branch; `docker compose` wird **im Projektordner** aufgerufen (der Updater bindet ihn unter demselben Pfad ein, damit Compose dasselbe Projekt sieht). Für private Repositorys `./cm.sh setup-key` ausführen, den ausgegebenen öffentlichen Schlüssel als Deploy Key (nur Lesen) hinterlegen und das Remote auf SSH umstellen. Schlüssel liegt in `.updater/ssh/` (nicht versioniert).
+
+**Update:** `git fetch` → Abbruch bei lokalen Änderungen oder lokalen Commits → komplettes Backup → `git merge --ff-only` → `docker compose build` (alter Container läuft weiter; Build-Fehler setzt den Code zurück) → Neustart → bis zu 3 Minuten auf `/healthz` warten. Startet die neue Version nicht, wird das Backup automatisch eingespielt. Wurde `updater/` geändert, baut sich der Updater danach selbst neu. Nach Updates wird alle 6 Stunden gesucht.
+
+**Backup** (`backups/cm-JJJJMMTT-HHMMSS-<commit>.tar`, Modus 600): Daten-Volume (Container dafür einige Sekunden angehalten), `.env`, `docker-compose.yml`, Docker-Image, Commit und Notiz in `manifest.json`. Aufbewahrt werden die letzten `CM_BACKUP_KEEP` (Standard 5); `CM_BACKUP_IMAGE=false` lässt das Image weg (Wiederherstellung baut dann neu), `CM_BACKUP_DIR` ändert die Ablage (außerhalb des Projektordners zusätzlich unter demselben Pfad in den Dienst `updater` einbinden). Mindestens 500 MB frei.
+
+**Wiederherstellung:** Sicherheits-Backup des aktuellen Stands → Code per `git reset --hard` auf den Commit des Backups (nur ohne lokale Änderungen) → Image laden → Volume leeren und einspielen → `.env` ersetzen (alte bleibt als `.env.vor-wiederherstellung-*`) → Start und Kontrolle. Ein späteres Update holt die neueren Änderungen wieder.
+
+**Sicherheit:** Der Docker-Socket gibt dem Updater faktisch Root-Rechte auf dem Host. Er führt nur die festen Aktionen von `cm.sh` aus, Backup-Namen werden geprüft, Notizen bereinigt. Wer das nicht möchte, entfernt den Dienst `updater` aus der Compose-Datei und nutzt nur `./cm.sh`. Backups enthalten private Schlüssel und Zugangsdaten – extern nur verschlüsselt ablegen.
+
 ## Sicherheit & Datensicherung
 
-- Alle Zugangsdaten liegen Fernet-verschlüsselt in `/data/certmanager.db`. Schlüssel: `CM_SECRET_KEY` oder `/data/secret.key`. **Volume `/data` sichern** (inkl. Schlüssel, sonst sind die Zugangsdaten nicht mehr lesbar).
+- Alle Zugangsdaten liegen Fernet-verschlüsselt in `/data/certmanager.db`. Schlüssel: `CM_SECRET_KEY` oder `/data/secret.key`. **Volume `/data` sichern** (inkl. Schlüssel, sonst sind die Zugangsdaten nicht mehr lesbar) – am einfachsten mit `./cm.sh backup` bzw. *System & Updates › Backup erstellen*, Dateien aus `backups/` zusätzlich extern ablegen.
 - Container läuft als UID 10001, Login mit Sperre nach 10 Fehlversuchen / 15 min.
 - Private Keys werden nie in Logs ausgegeben; Secrets werden in der UI maskiert.
 

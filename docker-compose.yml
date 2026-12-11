@@ -2,7 +2,10 @@
 # Ablage: ~/cert-manager/docker-compose.yml
 services:
   certmanager:
-    build: .
+    build:
+      context: .
+      args:
+        CM_GIT_COMMIT: ${CM_GIT_COMMIT:-}   # setzt ./cm.sh beim Update
     image: certmanager:latest
     container_name: certmanager
     restart: unless-stopped
@@ -15,6 +18,25 @@ services:
       - certmanager-data:/data
     # Für den Pull-Agent muss die URL von den Windows-Servern per HTTPS erreichbar sein
     # (z. B. über Nginx Proxy Manager / Sophos WAF).
+
+  # Update, Backup und Wiederherstellung aus der Web-Oberfläche (System & Updates).
+  # Hat Zugriff auf den Docker-Socket und führt nur ./cm.sh aus. Ohne diesen Dienst
+  # funktionieren dieselben Aktionen weiter über die Konsole: ./cm.sh help
+  # Wichtig: docker compose aus dem Projektordner starten – der Ordner wird unter
+  # demselben Pfad eingebunden, damit Compose im Container dasselbe Projekt sieht.
+  updater:
+    build: ./updater
+    image: certmanager-updater:latest
+    container_name: certmanager-updater
+    restart: unless-stopped
+    working_dir: ${PWD}
+    environment:
+      CM_UPDATER_DIR: /cmdata/updater
+      TZ: Europe/Berlin
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:${PWD}
+      - certmanager-data:/cmdata
 
 volumes:
   certmanager-data:

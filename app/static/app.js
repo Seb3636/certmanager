@@ -253,7 +253,8 @@ function openMoreMenu() {
   const el = document.createElement('div');
   el.innerHTML = `<div class="sec" style="margin-top:0">Konfiguration</div><div class="lg">
       ${item('dns', 'DNS-Konten', 'Zugänge für die DNS-Challenge')}
-      ${item('settings', 'Einstellungen', 'ACME, Zeitplan, E-Mail, Branding')}</div>
+      ${item('settings', 'Einstellungen', 'ACME, Zeitplan, E-Mail, Branding')}
+      ${item('system', 'System & Updates', 'Update, Backup, Wiederherstellung')}</div>
     <div class="sec">Hilfe</div><div class="lg">
       ${item('help', 'Hilfe & Anleitungen', 'Alle Funktionen, Einrichtung, Fehlersuche')}</div>
     <div class="sec">Konto</div><div class="lg">
@@ -271,7 +272,7 @@ function go(view) {
   if (S.view === 'settings' && S.brand) applyBranding(S.brand);
   S.view = view;
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === view));
-  $('[data-more]').classList.toggle('active', ['dns', 'settings', 'help'].includes(view));
+  $('[data-more]').classList.toggle('active', ['dns', 'settings', 'system', 'help'].includes(view));
   const hash = view === 'help' && S.helpRef ? 'help/' + S.helpRef.replace('#', '/') : view;
   try { history.replaceState(null, '', '#' + hash); } catch (_) { /* ignorieren */ }
   render();
@@ -290,7 +291,8 @@ async function render() {
     else if (S.view === 'jobs') { S.jobs = await api('GET', '/api/jobs?limit=100'); v.innerHTML = viewJobs(); }
     else if (S.view === 'settings') { S.settings = await api('GET', '/api/settings'); v.innerHTML = ''; v.appendChild(viewSettings()); }
     else if (S.view === 'help') { v.innerHTML = viewHelp(); bindHelp(v); }
-    if (S.view !== 'jobs' && S.view !== 'settings') updateAttention();
+    else if (S.view === 'system') { if (!(await loadSystem())) return; v.innerHTML = viewSystem(); const l = $('#sysLog', v); if (l) l.scrollTop = l.scrollHeight; }
+    if (!['jobs', 'settings', 'system'].includes(S.view)) updateAttention();
     bindView();
     bindCopy(v);
   } catch (e) { if (e.message !== 'Nicht angemeldet') v.innerHTML = `<div class="errbox">${esc(e.message)}</div>`; }
@@ -320,10 +322,11 @@ const ICONS = {
   dns: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 17.9A8 8 0 0 1 4.1 13H8a15 15 0 0 0 3 6.9Zm0-8.9H4.1A8 8 0 0 1 11 4.1 15 15 0 0 0 8 11h3Zm2 8.9V13h3.9a15 15 0 0 1-3.9 6.9ZM13 11V4.1A15 15 0 0 1 16.9 11H13Zm2.8 8.2A17 17 0 0 0 18.9 13h1a8 8 0 0 1-4.1 6.2ZM18.9 11a17 17 0 0 0-3.1-6.2A8 8 0 0 1 19.9 11h-1Z',
   settings: 'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z',
   logout: 'M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5ZM4 5h8V3H4a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h8v-2H4V5Z',
+  system: 'M12 4V1L8 5l4 4V6a6 6 0 0 1 5.7 7.9l1.5 1.5A8 8 0 0 0 12 4Zm0 14a6 6 0 0 1-5.7-7.9L4.8 8.6A8 8 0 0 0 12 20v3l4-4-4-4v3Z',
   help: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 17h-2v-2h2v2Zm2.1-7.8-.9.9c-.7.7-1.2 1.4-1.2 2.9h-2v-.5c0-1.1.4-2.1 1.2-2.8l1.2-1.3a2 2 0 1 0-3.4-1.4H8a4 4 0 1 1 8 0c0 .9-.4 1.7-.9 2.2Z',
 };
 const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`;
-const VIEW_HELP = { overview: 'uebersicht', certs: 'zertifikate', dns: 'dns', systems: 'systeme', jobs: 'jobs', settings: 'einstellungen' };
+const VIEW_HELP = { overview: 'uebersicht', certs: 'zertifikate', dns: 'dns', systems: 'systeme', jobs: 'jobs', settings: 'einstellungen', system: 'update' };
 function pageHead(title, actions = '', sub = '') {
   const h = VIEW_HELP[S.view] ? `<button class="btn small ghost icon-only" data-help="${VIEW_HELP[S.view]}" title="Hilfe zu dieser Seite">${icon('help')}</button>` : '';
   return `<div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<div class="page-sub">${sub}</div>` : ''}</div>
@@ -406,6 +409,136 @@ function viewSystems() {
 function viewJobs() {
   return `${pageHead('Jobs', '', 'letzte 100')}<div class="lg">${S.jobs.map(jobRow).join('') || emptyRow('Noch keine Jobs')}</div>`;
 }
+
+// ------------------------------------------------------------------ System & Updates (ausgeführt vom Updater-Container)
+const SYS_ACTION = { check: 'Suche nach Updates', backup: 'Backup', update: 'Update', restore: 'Wiederherstellung', delete: 'Backup löschen' };
+const fmtSize = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.round((b || 0) / 1e3) + ' kB';
+const shortSha = c => (c || '').slice(0, 7);
+// Lädt den Stand; während eines Updates ist der CertManager kurz weg – dann alten Stand behalten und weiter abfragen
+async function loadSystem() {
+  try {
+    const sys = await api('GET', '/api/system');
+    // nach einem Neustart (Update, Wiederherstellung) Oberfläche neu laden – ggf. ist es eine andere Version
+    if (S.sysDown || (sys.commit || '') !== (S.meta.commit || '') || sys.version !== S.meta.version) { location.reload(); return false; }
+    S.sys = sys; S.sysDown = false;
+  } catch (e) {
+    if (e.message === 'Nicht angemeldet' || !S.sys) throw e;
+    S.sysDown = true;
+  }
+  const u = S.sys.updater;
+  clearTimeout(S.sysTimer);
+  S.sysTimer = setTimeout(sysTick, S.sysDown || u.busy || u.pending ? 2500 : 15000);
+  return true;
+}
+function sysTick() {
+  if (S.view !== 'system') return;
+  const busy = $('#view').contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
+  if (document.hidden || busy || !$('#sheet').classList.contains('hidden') || $('#view details[open]:not(.syslog)')) {
+    clearTimeout(S.sysTimer); S.sysTimer = setTimeout(sysTick, 2500); return;
+  }
+  render();
+}
+function viewSystem() {
+  const { version, commit, updater: u, check: ch, backups: bk, log } = S.sys;
+  const running = u.busy || u.pending;
+  let out = pageHead('System & Updates', `<button class="btn small" data-act="sysRefresh">${icon('refresh')}<span>Aktualisieren</span></button>`,
+    `CertManager ${esc(version)}${commit ? ' · Stand ' + esc(commit) : ''}`);
+  if (S.sysDown) out += `<div class="hint">Verbindung unterbrochen – der CertManager ist während Backup, Update oder Wiederherstellung kurz angehalten. Die Seite lädt automatisch neu, sobald er wieder erreichbar ist.</div>`;
+  if (!u.alive) out += `<div class="warnbox"><b>Der Updater-Container läuft nicht.</b> Update, Backup und Wiederherstellung aus der Oberfläche
+    brauchen ihn. Auf dem Docker-Host im Projektordner starten:<pre class="log">docker compose up -d --build updater</pre>
+    Ohne Updater gehen dieselben Aktionen über die Konsole: <code>./cm.sh update</code>, <code>./cm.sh backup</code>, <code>./cm.sh restore &lt;Backup&gt;</code>.
+    ${helpLink('update#einrichtung', 'Einrichtung')}</div>`;
+
+  // Version und Updates
+  let upd;
+  if (!ch) upd = `<p class="muted small">Noch nicht nach Updates gesucht.</p>`;
+  else if (!ch.ok) upd = `<div class="errbox">Repository nicht erreichbar: ${esc(ch.error || 'unbekannter Fehler')}</div>
+    <p class="small muted">Zugang einrichten: ${helpLink('update#repository', 'Repository-Zugang')}</p>`;
+  else if (ch.behind > 0) upd = `<div class="row" style="margin-bottom:8px">${badge(['warn', ch.behind === 1 ? '1 Änderung verfügbar' : `${ch.behind} Änderungen verfügbar`])}
+      <span class="small muted">${esc(shortSha(ch.current))} → ${esc(shortSha(ch.remote))}</span></div>
+    <div class="lg">${ch.commits.map(c => `<div class="li cols-simple"><span></span><div class="li-main"><div class="li-title">${esc(c.subject)}</div>
+      <div class="li-sub">${esc(c.sha)} · ${fmtDate(Date.parse(c.date) / 1000)}</div></div><span></span><span></span></div>`).join('')}</div>`;
+  else upd = `<div class="row">${badge(['ok', 'aktuell'])}<span class="small muted">keine neuen Änderungen im Repository</span></div>`;
+  out += `<div class="sec">Version</div><div class="card">
+    <dl class="kv">
+      <dt>Version</dt><dd>${esc(version)}</dd>
+      <dt>Code-Stand</dt><dd>${ch?.current ? `<code>${esc(shortSha(ch.current))}</code> ${esc(ch.current_subject || '')} <span class="muted small">${fmtDate(Date.parse(ch.current_date) / 1000, false)}</span>` : esc(commit || 'unbekannt')}</dd>
+      ${ch?.branch ? `<dt>Branch</dt><dd>${esc(ch.branch)}</dd>` : ''}
+      <dt>Zuletzt geprüft</dt><dd>${ch?.checked ? ago(ch.checked) : 'nie'}</dd>
+    </dl>
+    <div style="margin-top:12px">${upd}</div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn small" data-act="sysCheck" ${!u.alive || running ? 'disabled' : ''}>${icon('refresh')}<span>Auf Updates prüfen</span></button>
+      ${ch?.ok && ch.behind > 0 ? `<button class="btn small primary" data-act="sysUpdate" ${!u.alive || running ? 'disabled' : ''}>${icon('system')}<span>Update installieren</span></button>` : ''}
+    </div>
+    <p class="small muted" style="margin-top:10px">Vor jedem Update wird automatisch ein komplettes Backup erstellt. Startet die neue Version nicht,
+      kehrt der Updater selbstständig zum Stand davor zurück. ${helpLink('update#ablauf', 'Ablauf')}</p></div>`;
+
+  // Laufende / letzte Aktion
+  if (u.action || running) {
+    const name = SYS_ACTION[(u.action || '').split(' ')[0]] || u.action || 'Auftrag';
+    const st = running ? badge(['info', u.pending && !u.busy ? 'wartet' : 'läuft']) : badge(u.result === 'ok' ? ['ok', 'erfolgreich'] : ['err', 'fehlgeschlagen']);
+    out += `<div class="sec">${running ? 'Laufende Aktion' : 'Letzte Aktion'}</div><div class="card" data-state="${running ? 'info' : u.result === 'ok' ? 'ok' : 'err'}">
+      <div class="row" style="justify-content:space-between"><div class="card-title">${esc(name)}${u.action?.includes(' ') ? ' <span class="muted small">' + esc(u.action.split(' ').slice(1).join(' ')) + '</span>' : ''}</div>${st}</div>
+      <div class="card-sub">${running ? 'gestartet ' + ago(u.started) : 'beendet ' + fmtDate(u.finished)}${!running && u.message ? ' · ' + esc(u.message) : ''}</div>
+      ${log ? (running ? `<pre class="log" id="sysLog" style="margin-top:10px;max-height:340px;overflow:auto">${esc(log)}</pre>`
+        : `<details class="syslog" style="margin-top:8px"><summary class="small">Protokoll anzeigen</summary><pre class="log" id="sysLog" style="max-height:340px;overflow:auto">${esc(log)}</pre></details>`) : ''}
+    </div>`;
+  }
+
+  // Backups
+  const list = bk?.backups || [];
+  out += `<div class="sec">Backups <span class="row">
+      <button class="btn small" data-act="sysBackup" ${!u.alive || running ? 'disabled' : ''}>${icon('plus')}<span>Backup erstellen</span></button></span></div>
+    <div class="lg">${list.map(b => `<div class="li bkrow">
+      <div class="li-main"><div class="li-title">${esc(b.note || b.file)}</div>
+        <div class="li-sub">${fmtDate(b.mtime)} · ${fmtSize(b.size)} · Stand ${esc(shortSha(b.commit) || '?')}${b.has_image ? ' · mit Image' : ' · ohne Image'} · <span title="${esc(b.file)}">${esc(b.file)}</span></div></div>
+      <div class="row">
+        <button class="btn small" data-act="sysRestore" data-name="${esc(b.file)}" ${!u.alive || running ? 'disabled' : ''}>Wiederherstellen</button>
+        <button class="btn small danger" data-act="sysDelete" data-name="${esc(b.file)}" ${!u.alive || running ? 'disabled' : ''}>Löschen</button>
+      </div></div>`).join('') || emptyRow(u.alive ? 'Noch keine Backups' : 'Backups werden angezeigt, sobald der Updater läuft')}</div>
+    ${bk ? `<p class="small muted" style="margin-top:6px">Ablage <code>${esc(bk.dir)}</code> auf dem Docker-Host · frei ${fmtSize(bk.free)} ·
+      ${bk.keep > 0 ? `die letzten ${bk.keep} werden aufbewahrt` : 'unbegrenzt aufbewahrt'} (CM_BACKUP_KEEP) · ${helpLink('update#backup', 'Was wird gesichert?')}</p>` : ''}`;
+  return out;
+}
+async function sysAction(body, okMsg) {
+  try {
+    await api('POST', '/api/system/action', body);
+  } catch (e) {
+    if (e.message.includes('laufen gerade Aufträge') && confirm(e.message + '\n\nTrotzdem fortfahren?')) return sysAction({ ...body, force: true }, okMsg);
+    return toast(e.message, true);
+  }
+  toast(okMsg);
+  render();
+}
+const SYS_ACTIONS = {
+  sysRefresh: () => render(),
+  sysCheck: () => sysAction({ action: 'check' }, 'Suche nach Updates gestartet'),
+  sysUpdate: () => {
+    const ch = S.sys.check;
+    if (!confirm(`Update auf ${shortSha(ch.remote)} installieren (${ch.behind} Änderung${ch.behind === 1 ? '' : 'en'})?\n\n`
+      + 'Ablauf: komplettes Backup → neue Version holen und bauen → Neustart → Kontrolle. '
+      + 'Der CertManager ist dabei ca. 1–3 Minuten nicht erreichbar. Startet die neue Version nicht, wird das Backup automatisch eingespielt.')) return;
+    sysAction({ action: 'update' }, 'Update gestartet');
+  },
+  sysBackup: () => {
+    const note = prompt('Notiz zum Backup (optional), z. B. „vor Umbau Sophos“:', '');
+    if (note === null) return;
+    sysAction({ action: 'backup', note }, 'Backup gestartet');
+  },
+  sysRestore: (_, el) => {
+    const b = (S.sys.backups?.backups || []).find(x => x.file === el.dataset.name) || { file: el.dataset.name };
+    if (!confirm(`Backup „${b.note || b.file}“ vom ${fmtDate(b.mtime)} einspielen?\n\n`
+      + 'Daten (Zertifikate, Zielsysteme, DNS-Konten, Jobs, Einstellungen), die .env und der Programmstand werden auf den Stand des Backups gesetzt. '
+      + 'Alles, was danach geändert wurde, geht verloren.\n\nVorher wird automatisch ein Sicherheits-Backup des aktuellen Stands erstellt. '
+      + 'Der CertManager ist dabei kurz nicht erreichbar.')) return;
+    sysAction({ action: 'restore', name: b.file }, 'Wiederherstellung gestartet');
+  },
+  sysDelete: (_, el) => {
+    if (!confirm(`Backup ${el.dataset.name} endgültig löschen?`)) return;
+    sysAction({ action: 'delete', name: el.dataset.name }, 'Wird gelöscht');
+  },
+};
 
 // ------------------------------------------------------------------ Hilfe (Inhalte in help.js)
 const SYS_HELP = { sophos: 'sophos', windows_ssh: 'windows', windows_pull: 'windows-pull', linux_sftp: 'linux', windows_smb: 'smb' };
@@ -1242,6 +1375,7 @@ function viewSettings() {
 
 // ------------------------------------------------------------------ Aktionen
 const ACTIONS = {
+  ...SYS_ACTIONS,
   openCert: id => openCert(id),
   newCert: () => certEditor(null),
   goDns: () => go('dns'),
@@ -1262,7 +1396,7 @@ async function boot() {
   const h = decodeURIComponent((location.hash || '').slice(1));
   if (h.startsWith('help')) S.helpRef = h.slice(5).replace('/', '#') || null;
   const view = h.split('/')[0];
-  go(['overview', 'certs', 'dns', 'systems', 'jobs', 'settings', 'help'].includes(view) ? view : 'overview');
+  go(['overview', 'certs', 'dns', 'systems', 'jobs', 'settings', 'system', 'help'].includes(view) ? view : 'overview');
   startPolling();
 }
 (async () => {

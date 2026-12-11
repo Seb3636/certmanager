@@ -589,13 +589,113 @@ eine Probe an den Empfänger. → <a data-help="benachrichtigungen">Benachrichti
 sichtbar (Login-Seite) – dort keine vertraulichen Angaben eintragen.</p>`,
 },
 {
+  id: 'update', group: 'Betrieb', title: 'System & Updates',
+  body: `
+<p>Unter <i>System &amp; Updates</i> (Seitenleiste bzw. <i>Mehr</i>) wird der CertManager aktualisiert, gesichert und bei Bedarf auf ein
+Backup zurückgesetzt. Die Aktionen führt ein eigener kleiner <b>Updater-Container</b> aus; dieselben Aktionen gibt es auf dem Docker-Host
+als Skript <code>./cm.sh</code>.</p>
+
+<h3 id="einrichtung">Einrichtung</h3>
+<p>Der Updater ist in der <code>docker-compose.yml</code> enthalten und startet mit:</p>
+<pre>cd ~/cert-manager          # Projektordner mit docker-compose.yml
+docker compose up -d --build</pre>
+<ul>
+  <li><code>docker compose</code> immer <b>im Projektordner</b> aufrufen: der Ordner wird unter demselben Pfad in den Updater eingebunden,
+    damit er dasselbe Compose-Projekt steuert.</li>
+  <li>Der Projektordner muss ein <code>git clone</code> des Repositorys sein, mit Upstream-Branch (meist <code>main</code>).</li>
+  <li>Läuft der Updater nicht, zeigt die Seite einen Hinweis. Alles funktioniert dann weiterhin über die Konsole.</li>
+</ul>
+
+<h3 id="repository">Zugang zum Repository</h3>
+<p>Ein öffentliches Repository per HTTPS braucht nichts weiter. Für ein <b>privates</b> Repository einen Deploy Key (nur Lesen) anlegen:</p>
+<pre>./cm.sh setup-key</pre>
+<ol>
+  <li>Der Befehl erzeugt einen Schlüssel unter <code>.updater/ssh/</code> und gibt den öffentlichen Teil aus.</li>
+  <li>Bei GitHub unter <i>Repository › Settings › Deploy keys › Add deploy key</i> eintragen, <i>Allow write access</i> nicht anhaken.</li>
+  <li>Falls das Repository per HTTPS geklont wurde, auf SSH umstellen – der Befehl wird mit ausgegeben
+    (<code>git remote set-url origin git@github.com:…</code>).</li>
+  <li>Auf der Seite <i>Auf Updates prüfen</i>. Bei Fehlern steht die Meldung von git direkt auf der Seite.</li>
+</ol>
+
+<h3 id="ablauf">Ablauf eines Updates</h3>
+<ol>
+  <li><b>Prüfen:</b> <code>git fetch</code>, Anzeige der neuen Änderungen. Automatisch alle 6 Stunden und nach jeder Aktion.</li>
+  <li><b>Backup:</b> komplettes Backup wie unten beschrieben. Schlägt es fehl, wird nichts verändert.</li>
+  <li><b>Neue Version holen und bauen</b> (<code>git merge --ff-only</code>, <code>docker compose build</code>). Der laufende CertManager
+    arbeitet währenddessen weiter. Schlägt der Build fehl, wird der Code zurückgesetzt – es ändert sich nichts.</li>
+  <li><b>Umschalten:</b> Container mit der neuen Version starten (ca. 10–30 Sekunden nicht erreichbar).</li>
+  <li><b>Kontrolle:</b> bis zu 3 Minuten auf <code>/healthz</code> warten. Antwortet die neue Version nicht, wird das Backup von Schritt 2
+    <b>automatisch eingespielt</b> – Code, Image und Daten sind dann wieder auf dem Stand vor dem Update.</li>
+</ol>
+<p>Abgebrochen wird vorher, wenn im Projektordner lokale Änderungen an versionierten Dateien liegen oder lokale Commits existieren, die nicht im
+Repository sind. Laufen gerade Ausstellungen oder Verteilungen, fragt die Oberfläche nach; unterbrochene Aufträge werden nach dem Neustart
+wiederholt.</p>
+<p>Nach dem Neustart lädt die Seite automatisch neu und zeigt die neue Version.</p>
+
+<h3 id="backup">Was wird gesichert?</h3>
+<table>
+  <tr><th>Inhalt</th><th>Zweck</th></tr>
+  <tr><td>Daten-Volume <code>/data</code></td><td>Datenbank, Zertifikate und Schlüssel, ACME-Konto, <code>secret.key</code></td></tr>
+  <tr><td><code>.env</code></td><td>Admin-Login und <code>CM_SECRET_KEY</code> – ohne den passenden Schlüssel sind gespeicherte Zugangsdaten nicht lesbar</td></tr>
+  <tr><td><code>docker-compose.yml</code></td><td>zur Nachvollziehbarkeit</td></tr>
+  <tr><td>Docker-Image</td><td>Wiederherstellung ohne Neubau und ohne Internet (abschaltbar mit <code>CM_BACKUP_IMAGE=false</code>)</td></tr>
+  <tr><td>Commit</td><td>Code-Stand, auf den bei der Wiederherstellung zurückgesetzt wird</td></tr>
+</table>
+<ul>
+  <li>Ablage: <code>backups/</code> im Projektordner auf dem Docker-Host (änderbar mit <code>CM_BACKUP_DIR</code>; liegt der Ordner außerhalb des Projektordners, muss er unter demselben Pfad auch in den Dienst <code>updater</code> eingebunden werden), eine Datei
+    <code>cm-JJJJMMTT-HHMMSS-&lt;commit&gt;.tar</code> je Backup, nur für den Besitzer lesbar.</li>
+  <li>Für eine konsistente Datenbank wird der CertManager während der Datensicherung <b>einige Sekunden angehalten</b>.</li>
+  <li>Aufbewahrt werden die letzten <code>CM_BACKUP_KEEP</code> Backups (Standard 5, <code>0</code> = unbegrenzt).</li>
+  <li>Die Backups enthalten private Schlüssel und Zugangsdaten. Wer sie zusätzlich extern sichert, sollte sie verschlüsselt ablegen.</li>
+</ul>
+
+<h3 id="wiederherstellung">Wiederherstellung</h3>
+<p><i>Wiederherstellen</i> am Backup setzt alles auf dessen Stand: Daten-Volume, <code>.env</code>, Image und Code-Stand (<code>git reset</code>
+auf den Commit des Backups, nur ohne lokale Änderungen). Vorher wird automatisch ein <b>Sicherheits-Backup</b> des aktuellen Stands erstellt –
+eine Wiederherstellung lässt sich damit selbst wieder rückgängig machen.</p>
+<ul>
+  <li>Die bisherige <code>.env</code> bleibt als <code>.env.vor-wiederherstellung-…</code> im Projektordner liegen.</li>
+  <li>Nach dem Zurücksetzen zeigt <i>Auf Updates prüfen</i> die neueren Änderungen wieder an; ein Update holt sie zurück.</li>
+  <li>Zertifikate, die nach dem Backup ausgestellt wurden, fehlen danach im CertManager. Sie bleiben auf den Zielsystemen gültig und werden bei der
+    nächsten Erneuerung ersetzt.</li>
+</ul>
+
+<h3 id="konsole">Konsole (ohne Oberfläche)</h3>
+<table>
+  <tr><th>Befehl</th><th>Wirkung</th></tr>
+  <tr><td><code>./cm.sh status</code></td><td>Code-Stand, Container, Backups, verfügbare Updates</td></tr>
+  <tr><td><code>./cm.sh update</code></td><td>Update wie oben, <code>--force</code> baut auch ohne neue Änderungen neu</td></tr>
+  <tr><td><code>./cm.sh backup "Notiz"</code></td><td>Backup erstellen</td></tr>
+  <tr><td><code>./cm.sh list</code></td><td>Backups anzeigen</td></tr>
+  <tr><td><code>./cm.sh restore cm-…</code></td><td>Backup einspielen</td></tr>
+  <tr><td><code>./cm.sh delete cm-…</code></td><td>Backup löschen</td></tr>
+</table>
+<p>Das Skript braucht Docker-Rechte (<code>sudo</code> oder Gruppe <code>docker</code>). Es läuft auch, wenn die Oberfläche nicht startet –
+der Weg zurück nach einem missglückten Update.</p>
+
+<h3 id="fehler">Fehlerbilder</h3>
+<table>
+  <tr><th>Meldung</th><th>Vorgehen</th></tr>
+  <tr><td>Updater-Container läuft nicht</td><td><code>docker compose up -d --build updater</code> im Projektordner, Log: <code>docker logs certmanager-updater</code></td></tr>
+  <tr><td>Repository nicht erreichbar / git fetch fehlgeschlagen</td><td>Netzwerk, URL (<code>git remote -v</code>) und Deploy Key prüfen → <a data-help="update#repository">Zugang</a></td></tr>
+  <tr><td>Kein Upstream</td><td><code>git branch -u origin/main</code></td></tr>
+  <tr><td>Lokale Änderungen im Repository</td><td><code>git status</code>; eigene Anpassungen sichern und mit <code>git stash</code> oder <code>git checkout -- &lt;Datei&gt;</code> entfernen</td></tr>
+  <tr><td>Zu wenig freier Speicher</td><td>Mindestens 500 MB nötig; alte Backups löschen oder <code>CM_BACKUP_KEEP</code> senken</td></tr>
+  <tr><td>Update fehlgeschlagen, Stand wiederhergestellt</td><td>Protokoll auf der Seite lesen (enthält die letzten Container-Logs). Der alte Stand läuft weiter.</td></tr>
+</table>`,
+},
+{
   id: 'sicherheit', group: 'Betrieb', title: 'Sicherheit & Datensicherung',
   body: `
 <ul>
   <li>Alle Zugangsdaten (DNS, Zielsysteme, SMTP) liegen verschlüsselt in der Datenbank im Volume <code>/data</code>. Der Schlüssel ist
     <code>CM_SECRET_KEY</code> bzw. <code>/data/secret.key</code>.</li>
   <li><b>Datensicherung:</b> das komplette Volume <code>/data</code> sichern – inklusive Schlüssel, sonst sind die Zugangsdaten nach einer
-    Wiederherstellung nicht mehr lesbar.</li>
+    Wiederherstellung nicht mehr lesbar. Am einfachsten über <a data-help="update#backup">System &amp; Updates › Backups</a>; die Backup-Dateien
+    zusätzlich extern ablegen.</li>
+  <li>Der Updater-Container hat Zugriff auf den Docker-Socket und damit weitreichende Rechte auf dem Host. Er nimmt nur feste Aufträge
+    (prüfen, Backup, Update, Wiederherstellung, Löschen) über das Daten-Volume entgegen; der CertManager selbst hat keinen Docker-Zugriff.
+    Wer das nicht möchte, lässt den Dienst <code>updater</code> weg und nutzt <code>./cm.sh</code>.</li>
   <li>Die Anmeldung wird nach 10 Fehlversuchen für 15 Minuten gesperrt.</li>
   <li>Private Schlüssel erscheinen nie in Protokollen; Passwörter werden in der Oberfläche maskiert.</li>
   <li>Für den Produktivbetrieb CertManager nur per HTTPS (Reverse-Proxy) erreichbar machen und <code>CM_COOKIE_SECURE=true</code> setzen.</li>
@@ -617,6 +717,7 @@ sichtbar (Login-Seite) – dort keine vertraulichen Angaben eintragen.</p>`,
   <tr><td>Sophos: Zertifikat noch in Verwendung</td><td>→ <a data-help="sophos#fehler">Sophos – Fehlerbilder</a></td></tr>
   <tr><td>Browser meldet falsches Zertifikat</td><td>Ist das Ziel <i>aktuell</i>? Deckt das Zertifikat den Hostnamen ab (<a data-help="wildcard">Wildcards</a>)? Wurde die richtige CA (Produktion) verwendet?</td></tr>
   <tr><td>Keine Mails</td><td>SMTP-Einstellungen mit <i>Testmail</i> prüfen; Spam-Ordner.</td></tr>
+  <tr><td>Update oder Backup schlägt fehl</td><td>→ <a data-help="update#fehler">System &amp; Updates – Fehlerbilder</a></td></tr>
   <tr><td>Pull-Agent meldet sich nicht</td><td>Geplante Aufgabe auf dem Server prüfen, Log unter <code>C:\\ProgramData\\CertManager</code>, Erreichbarkeit der öffentlichen URL.</td></tr>
 </table>`,
 },
